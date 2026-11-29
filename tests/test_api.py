@@ -644,3 +644,198 @@ def test_dashboard_ui_dynamic_header_kpis_reflect_catalog_changes(
     assert "35 D.O." in html
     assert "35 Regiones · 225 Bodegas" in html
     assert "Europa (5 Países)" in html
+
+
+def test_w49_cellar_analytics_endpoint_valuation_and_alerts() -> None:
+    """Verify GET /api/v1/cellar/analytics computes valuation, splits, and alerts."""
+    user = "w49_analytics_test"
+    added_ids: list[tuple[str, int]] = []
+    try:
+        # Clean any leftover entries for isolated test user
+        existing = client.get("/api/v1/cellar", params={"user_id": user}).json()
+        for row in existing:
+            client.delete(
+                f"/api/v1/cellar/{row['id']}",
+                params={"user_id": user, "quantity": row["quantity"]},
+            )
+
+        items_to_add = [
+            {
+                "wine_id": "vermut-zarro-reserva",
+                "quantity": 2,
+                "purchase_price_eur": 12.0,
+                "storage_location": "Estante Vermut",
+            },
+            {
+                "wine_id": "castillo-ygay-gran-reserva",
+                "quantity": 1,
+                "purchase_price_eur": 120.0,
+                "storage_location": "Cava Alta",
+            },
+            {
+                "wine_id": "ramon-bilbao-crianza",
+                "quantity": 1,
+                "purchase_price_eur": 10.0,
+                "storage_location": "Balda Diaria",
+            },
+        ]
+        for payload in items_to_add:
+            res = client.post("/api/v1/cellar", params={"user_id": user}, json=payload)
+            assert res.status_code == 200
+            data = res.json()
+            added_ids.append((data["id"], data["quantity"]))
+
+        analytics_res = client.get("/api/v1/cellar/analytics", params={"user_id": user})
+        assert analytics_res.status_code == 200
+        body = analytics_res.json()
+        assert body["total_bottles"] == 4
+        assert body["unique_labels"] == 3
+        assert body["total_acquisition_cost_eur"] == 154.0
+        assert body["total_market_value_eur"] > 0.0
+        assert "unrealized_gain_eur" in body
+        assert "unrealized_gain_pct" in body
+
+        type_names = {entry["name"] for entry in body["diversification_by_type"]}
+        assert "Vermouth" in type_names
+        assert "Red" in type_names
+        assert any(c["name"] == "España" for c in body["diversification_by_country"])
+        alerts = body["drinking_window_alerts"]
+        assert len(alerts) == 3
+        order = {"amber": 0, "gold": 1, "green": 2}
+        ranks = [order[a["semaphore"]] for a in alerts]
+        assert ranks == sorted(ranks)
+        assert alerts[0]["wine_id"] == "ramon-bilbao-crianza"
+        assert alerts[0]["semaphore"] == "amber"
+    finally:
+        for item_id, qty in added_ids:
+            client.delete(
+                f"/api/v1/cellar/{item_id}",
+                params={"user_id": user, "quantity": qty},
+            )
+
+
+def test_w49_pairing_country_preference_and_grouped_veladas_api() -> None:
+    """Verify preferred_country pairing filter and grouped-courses menu planner."""
+    pair_res = client.post(
+        "/api/v1/pairings/recommend",
+        json={
+            "dish_id": "risotto-funghi-porcini",
+            "max_budget_eur": 80.0,
+            "preferred_type": "Red",
+            "preferred_country": "Italia",
+        },
+    )
+    assert pair_res.status_code == 200
+    pair_data = pair_res.json()
+    assert pair_data["primary_wine"]["country"] == "Italia"
+    assert pair_data["fallback_note"] is None
+
+    grouped_res = client.post(
+        "/api/v1/pairings/menu-plan",
+        json={
+            "occasion": "Cena Romántica",
+            "total_budget_eur": 130.0,
+            "courses": [
+                {"course_type": "Aperitivo", "dish_id": "gilda-antxoa-piparra"},
+                {"course_type": "Entrante", "dish_id": "burrata-pugliese"},
+                {"course_type": "Principal", "dish_id": "chuleton-brasa"},
+                {"course_type": "Postre", "dish_id": "tarta-queso-idiazabal"},
+            ],
+            "course_groups": [
+                {"group_label": "Aperitivo & Entrante", "course_indices": [0, 1]},
+                {"group_label": "Principal", "course_indices": [2]},
+                {"group_label": "Postre", "course_indices": [3]},
+            ],
+        },
+    )
+    assert grouped_res.status_code == 200
+    plan = grouped_res.json()
+    assert len(plan["courses"]) == 4
+    assert plan["total_bottles"] == 3
+    assert len(plan["bottle_groups"]) == 3
+    assert plan["courses"][0]["wine"]["id"] == plan["courses"][1]["wine"]["id"]
+    assert plan["courses"][0]["shared_with_courses"] == [1, 2]
+    assert plan["bottle_groups"][0]["course_numbers"] == [1, 2]
+
+
+def test_w49_manual_wine_creation_isolated_db(monkeypatch: MonkeyPatch) -> None:
+    """Verify POST /api/v1/wines creates, analyzes, and persists wines cleanly."""
+    from sqlalchemy.orm import Session, sessionmaker
+
+    import app.main as main_module
+    from app.database import create_db_engine
+    from app.sommelier import init_db
+
+    db_engine = create_db_engine("sqlite:///:memory:")
+    factory = sessionmaker(
+        bind=db_engine, autoflush=False, expire_on_commit=False, class_=Session
+    )
+    init_db(db_engine, factory)
+    isolated = SommelierEngine(session_factory=factory)
+    monkeypatch.setattr(main_module, "sommelier", isolated)
+
+    # 1. Known winery inherits D.O., country, terroir
+    res_ok = client.post(
+        "/api/v1/wines",
+        json={
+            "name": "Viña Ardanza Edición Especial",
+            "vintage": 2018,
+            "winery": "La Rioja Alta, S.A.",
+        },
+    )
+    assert res_ok.status_code == 201
+    created = res_ok.json()
+    assert created["appellation"] == "D.O.Ca. Rioja"
+    assert created["country"] == "España"
+    assert created["wine_type"] == "Red"
+    assert created["sensory"]["body"] >= 7.0
+    assert len(created["tasting_notes"]) > 15
+    assert len(created["tagline"]) > 10
+
+    # Verify persisted and visible in /api/v1/wines and /api/v1/atlas/geojson
+    wines_list = client.get("/api/v1/wines", params={"limit": 500}).json()
+    assert any(w["id"] == created["id"] for w in wines_list)
+    geo = client.get("/api/v1/atlas/geojson").json()
+    assert any(f["id"] == created["id"] for f in geo["features"])
+
+    # 2. Unknown winery without appellation or country returns 422
+    res_422 = client.post(
+        "/api/v1/wines",
+        json={
+            "name": "Sin Origen Conocido",
+            "vintage": 2023,
+            "winery": "Bodega Inexistente XYZ",
+        },
+    )
+    assert res_422.status_code == 422
+
+    # 3. Unknown winery with explicit DO metadata succeeds
+    res_new_winery = client.post(
+        "/api/v1/wines",
+        json={
+            "name": "Chablis Premier Cru Test",
+            "vintage": 2022,
+            "winery": "Domaine Test Bourgogne",
+            "appellation": "AOC Bourgogne",
+        },
+    )
+    assert res_new_winery.status_code == 201
+    assert res_new_winery.json()["country"] == "Francia"
+
+
+def test_w49_ui_editorial_print_country_modal_and_cellar_features() -> None:
+    """Verify W49 UI elements: country pairing selector, print SVG, modal, bodega."""
+    html = client.get("/").text
+    assert 'id="country-selector"' in html
+    assert "preferred_country" in html
+    assert 'id="print-progression-curve-section"' in html
+    assert 'id="print-progression-svg-container"' in html
+    assert "renderPrintableProgressionSvg" in html
+    assert "break-inside: avoid" in html
+    assert "break-after: avoid" in html
+    assert 'id="add-wine-modal"' in html
+    assert 'id="btn-open-add-wine-modal"' in html
+    assert "/api/v1/cellar/analytics" in html
+    assert 'id="cellar-diversification-panel"' in html
+    assert 'id="cellar-alerts-panel"' in html
+    assert "btn-toggle-group-prev" in html

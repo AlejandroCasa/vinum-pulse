@@ -1,7 +1,7 @@
 """Pydantic data models and enums for Vinum Pulse sommelier pairing engine."""
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -193,6 +193,84 @@ class WineProfile(BaseModel):
         return self
 
 
+class WineCreateRequest(BaseModel):
+    """Payload to manually register a new wine in the global catalog."""
+
+    name: str = Field(
+        ...,
+        min_length=1,
+        max_length=256,
+        description="Commercial label name of the wine.",
+    )
+    vintage: int = Field(
+        ...,
+        ge=1900,
+        le=2100,
+        description="Harvest vintage year.",
+    )
+    winery: str = Field(
+        ...,
+        min_length=1,
+        max_length=256,
+        description="Name of the producing winery or bodega.",
+    )
+    wine_type: WineType | None = Field(
+        default=None,
+        description="Optional enological category; inferred deterministically if omitted.",
+    )
+    price_eur: float | None = Field(
+        default=None,
+        gt=0.0,
+        description="Optional retail bottle price in EUR; estimated if omitted.",
+    )
+    appellation: str | None = Field(
+        default=None,
+        description="Protected Designation of Origin (required if winery is new and country omitted).",
+    )
+    country: str | None = Field(
+        default=None,
+        description="Producing country (España, Francia, Italia, Inglaterra, etc.).",
+    )
+    classification: str | None = Field(
+        default=None,
+        description="Regulatory appellation tier (D.O., D.O.Ca., AOC, DOC, DOCG, PDO).",
+    )
+    latitude: float | None = Field(
+        default=None,
+        ge=-90.0,
+        le=90.0,
+        description="Optional winery geographic latitude.",
+    )
+    longitude: float | None = Field(
+        default=None,
+        ge=-180.0,
+        le=180.0,
+        description="Optional winery geographic longitude.",
+    )
+    altitude_m: int | None = Field(
+        default=None,
+        ge=0,
+        le=3000,
+        description="Optional vineyard altitude in meters.",
+    )
+    soil_type: str | None = Field(
+        default=None,
+        description="Optional terroir soil classification.",
+    )
+    climate: str | None = Field(
+        default=None,
+        description="Optional regional meso-climate classification.",
+    )
+    tasting_notes: str | None = Field(
+        default=None,
+        description="Optional custom tasting notes; generated automatically if omitted.",
+    )
+    tagline: str | None = Field(
+        default=None,
+        description="Optional consumer sensory hook; generated automatically if omitted.",
+    )
+
+
 class Dish(BaseModel):
     """Gastronomic dish with culinary attributes and target sensory requirement."""
 
@@ -251,6 +329,13 @@ class DishPairingRequest(BaseModel):
         default=None,
         description="Optional wine type preference filter.",
     )
+    preferred_country: str | None = Field(
+        default=None,
+        description=(
+            "Optional producing country filter "
+            "(España, Francia, Italia, Inglaterra)."
+        ),
+    )
 
 
 class PairingRecommendation(BaseModel):
@@ -281,6 +366,13 @@ class PairingRecommendation(BaseModel):
     sommelier_explanation: str = Field(
         ...,
         description="Expert sommelier rationale detailing taste and structural harmony.",
+    )
+    fallback_note: str | None = Field(
+        default=None,
+        description=(
+            "Advisory note when style or country preference was gracefully relaxed "
+            "to satisfy the requested budget."
+        ),
     )
     dish_recipe_slug: str | None = Field(
         default=None,
@@ -389,6 +481,81 @@ class CellarCreateRequest(BaseModel):
     notes: str = Field(default="", description="Personal notes.")
 
 
+class CellarBreakdownItem(BaseModel):
+    """Diversification share entry for country, appellation, or wine type."""
+
+    name: str = Field(..., description="Dimension label (country, D.O., or wine type).")
+    bottles: int = Field(..., ge=0, description="Bottle count in this bucket.")
+    market_value_eur: float = Field(
+        ..., ge=0.0, description="Current market value in EUR."
+    )
+    share_pct: float = Field(
+        ..., ge=0.0, le=100.0, description="Percentage share of total cellar bottles."
+    )
+
+
+class DrinkingWindowAlert(BaseModel):
+    """Prioritized vintage drinking-window alert for a cellar bottle entry."""
+
+    item_id: str = Field(..., description="Cellar item identifier.")
+    wine_id: str = Field(..., description="Referenced wine slug.")
+    wine_name: str = Field(..., description="Commercial wine name.")
+    winery: str = Field(..., description="Producing winery.")
+    appellation: str = Field(..., description="Appellation / D.O.")
+    vintage: int = Field(..., description="Bottle vintage year.")
+    quantity: int = Field(..., ge=1, description="Number of bottles in stock.")
+    storage_location: str = Field(..., description="Storage shelf/location.")
+    semaphore: Literal["amber", "gold", "green"] = Field(
+        ..., description="Urgency semaphore ('amber' urgent -> 'gold' -> 'green')."
+    )
+    years_remaining: int = Field(
+        ..., description="Remaining years until optimal drinking window closes."
+    )
+    peak_end_year: int = Field(
+        ..., description="Final year of optimal drinking window."
+    )
+    window_label: str = Field(..., description="Human-readable drinking window label.")
+
+
+class CellarAnalyticsResponse(BaseModel):
+    """Aggregated valuation, diversification, and maturity analytics for a cellar."""
+
+    user_id: str = Field(default="sommelier", description="Cellar owner identifier.")
+    total_bottles: int = Field(..., ge=0, description="Total bottles stored.")
+    unique_labels: int = Field(
+        ..., ge=0, description="Number of distinct cellar entries."
+    )
+    total_acquisition_cost_eur: float = Field(
+        ..., ge=0.0, description="Sum of acquisition costs across all bottles."
+    )
+    total_market_value_eur: float = Field(
+        ..., ge=0.0, description="Current estimated catalog market value in EUR."
+    )
+    unrealized_gain_eur: float = Field(
+        ..., description="Unrealized valuation gain/loss in EUR."
+    )
+    unrealized_gain_pct: float = Field(
+        ..., description="Unrealized valuation gain/loss percentage."
+    )
+    average_bottle_value_eur: float = Field(
+        ..., ge=0.0, description="Average market value per bottle in EUR."
+    )
+    diversification_by_country: list[CellarBreakdownItem] = Field(
+        default_factory=list, description="Bottle distribution by producing country."
+    )
+    diversification_by_appellation: list[CellarBreakdownItem] = Field(
+        default_factory=list, description="Bottle distribution by appellation / D.O."
+    )
+    diversification_by_type: list[CellarBreakdownItem] = Field(
+        default_factory=list,
+        description="Bottle distribution by wine type (including Vermouth).",
+    )
+    drinking_window_alerts: list[DrinkingWindowAlert] = Field(
+        default_factory=list,
+        description="Drinking window alerts ordered by urgency (amber -> gold -> green).",
+    )
+
+
 class CourseInput(BaseModel):
     """Single course selection in a flexible 3-to-7 course evening menu."""
 
@@ -405,6 +572,34 @@ class CourseInput(BaseModel):
         min_length=1,
         description="Dish identifier slug from the gastronomic catalog.",
     )
+
+
+class CourseGroupInput(BaseModel):
+    """Group of evening courses sharing a single recommended wine bottle."""
+
+    group_label: str | None = Field(
+        default=None,
+        description="Optional editorial label for this shared wine stage.",
+    )
+    course_indices: list[int] | None = Field(
+        default=None,
+        min_length=1,
+        description="0-based indices referencing courses in EveningMenuRequest.courses.",
+    )
+    courses: list[CourseInput] | None = Field(
+        default=None,
+        min_length=1,
+        description="Inline course list when defining groups without top-level courses.",
+    )
+
+    @model_validator(mode="after")
+    def validate_group_spec(self) -> "CourseGroupInput":
+        """Ensure either course_indices or inline courses are provided."""
+        if self.course_indices is None and self.courses is None:
+            raise ValueError(
+                "CourseGroupInput requires either 'course_indices' or 'courses'."
+            )
+        return self
 
 
 class EveningCoursePairing(BaseModel):
@@ -443,6 +638,51 @@ class EveningCoursePairing(BaseModel):
     sommelier_note: str = Field(
         ..., description="Course-specific pairing and progression note."
     )
+    group_id: str = Field(
+        default="",
+        description="Identifier of the shared bottle group for this course.",
+    )
+    group_label: str = Field(
+        default="",
+        description="Display label of the bottle group.",
+    )
+    shared_with_courses: list[int] = Field(
+        default_factory=list,
+        description="1-based course numbers sharing this bottle.",
+    )
+
+
+class EveningBottleGroup(BaseModel):
+    """Single recommended wine bottle accompanying one or more grouped courses."""
+
+    group_id: str = Field(..., description="Unique bottle group identifier.")
+    group_label: str = Field(..., description="Editorial stage label for this bottle.")
+    course_numbers: list[int] = Field(
+        ..., min_length=1, description="1-based course numbers served by this bottle."
+    )
+    course_titles: list[str] = Field(
+        ..., min_length=1, description="Course titles accompanied by this bottle."
+    )
+    dish_names: list[str] = Field(
+        ..., min_length=1, description="Dish names accompanied by this bottle."
+    )
+    wine: WineProfile = Field(
+        ..., description="Recommended wine for this bottle group."
+    )
+    compatibility_score: float = Field(
+        ...,
+        ge=0.0,
+        le=100.0,
+        description="Compatibility score against the blended sensory profile.",
+    )
+    blended_sensory: SensoryRadar = Field(
+        ..., description="Blended 5D sensory profile across all grouped dishes."
+    )
+    fridge_tip: str = Field(..., description="Plain-language refrigeration tip.")
+    uncork_tip: str = Field(..., description="Plain-language uncorking tip.")
+    vintage_semaphore: str = Field(..., description="Semaphore status code.")
+    vintage_status_label: str = Field(..., description="Vintage window label.")
+    sommelier_note: str = Field(..., description="Bottle-level pairing rationale.")
 
 
 class EveningMenuRequest(BaseModel):
@@ -461,6 +701,14 @@ class EveningMenuRequest(BaseModel):
         min_length=3,
         max_length=7,
         description="Flexible ordered list of 3 to 7 courses with type and dish ID.",
+    )
+    course_groups: list[CourseGroupInput] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=7,
+        description=(
+            "Optional grouping definitions sharing one wine bottle per group of courses."
+        ),
     )
     starter_dish_id: str | None = Field(
         default=None,
@@ -483,27 +731,117 @@ class EveningMenuRequest(BaseModel):
         description="Total combined budget in EUR for the evening menu plan.",
     )
 
+    def _has_valid_inline_groups(self) -> bool:
+        """Check whether inline course_groups provide 3 to 7 dishes without top-level courses."""
+        if self.course_groups is None:
+            return False
+        if not all(g.courses is not None for g in self.course_groups):
+            return False
+        total = sum(len(g.courses) for g in self.course_groups if g.courses)
+        return 3 <= total <= 7
+
     @model_validator(mode="after")
     def validate_course_definition(self) -> "EveningMenuRequest":
-        """Require either a 3-to-7 courses list or the 3 legacy dish IDs."""
+        """Validate flexible courses, grouped courses, or legacy 3-course input."""
         if self.courses is not None:
+            self._validate_group_indices(len(self.courses))
             return self
+        if self.course_groups is not None:
+            if self._has_valid_inline_groups():
+                return self
+            raise ValueError(
+                "Inline 'course_groups' without 'courses' must provide 'courses' "
+                "in every group totaling 3 to 7 dishes."
+            )
         if self.starter_dish_id and self.main_dish_id and self.dessert_dish_id:
             return self
         raise ValueError(
-            "Provide either 'courses' (3 to 7 items) or all three legacy fields "
-            "('starter_dish_id', 'main_dish_id', 'dessert_dish_id')."
+            "Provide either 'courses' (3 to 7 items), 'course_groups', or all three "
+            "legacy fields ('starter_dish_id', 'main_dish_id', 'dessert_dish_id')."
         )
 
+    def _validate_group_indices(self, course_count: int) -> None:
+        """Ensure course_groups indices stay within range and do not overlap."""
+        if self.course_groups is None:
+            return
+        seen: set[int] = set()
+        for grp in self.course_groups:
+            if grp.course_indices is None:
+                raise ValueError(
+                    "Each CourseGroupInput must specify 'course_indices' when "
+                    "'courses' is provided."
+                )
+            for idx in grp.course_indices:
+                if idx < 0 or idx >= course_count:
+                    raise ValueError(
+                        f"Course group index {idx} out of range for {course_count} courses."
+                    )
+                if idx in seen:
+                    raise ValueError(
+                        f"Course index {idx} cannot belong to multiple bottle groups."
+                    )
+                seen.add(idx)
+
     def resolved_courses(self) -> list[CourseInput]:
-        """Return normalized list of CourseInput items from flexible or legacy input."""
+        """Return normalized list of CourseInput items from flexible, grouped, or legacy input."""
         if self.courses is not None:
             return list(self.courses)
+        if self.course_groups is not None:
+            flattened: list[CourseInput] = []
+            for grp in self.course_groups:
+                if grp.courses is not None:
+                    flattened.extend(grp.courses)
+            return flattened
         return [
             CourseInput(course_type="Entrante", dish_id=str(self.starter_dish_id)),
             CourseInput(course_type="Principal", dish_id=str(self.main_dish_id)),
             CourseInput(course_type="Postre", dish_id=str(self.dessert_dish_id)),
         ]
+
+    def resolved_groups(self) -> list[tuple[str | None, list[int]]]:
+        """Return ordered (group_label, 0-based course indices) spanning all courses."""
+        courses = self.resolved_courses()
+        if self.course_groups is None:
+            return [(None, [idx]) for idx in range(len(courses))]
+        if self.courses is None:
+            return self._resolved_inline_groups()
+        return self._resolved_indexed_groups(len(courses))
+
+    def _resolved_inline_groups(self) -> list[tuple[str | None, list[int]]]:
+        """Build index ranges for inline course_groups definitions."""
+        groups: list[tuple[str | None, list[int]]] = []
+        cursor = 0
+        for grp in self.course_groups or []:
+            count = len(grp.courses or [])
+            indices = list(range(cursor, cursor + count))
+            groups.append((grp.group_label, indices))
+            cursor += count
+        return groups
+
+    def _resolved_indexed_groups(
+        self, course_count: int
+    ) -> list[tuple[str | None, list[int]]]:
+        """Merge explicit course_indices groups with singleton ungrouped courses."""
+        index_to_group: dict[int, tuple[str | None, list[int]]] = {}
+        for grp in self.course_groups or []:
+            ordered_idx = sorted(grp.course_indices or [])
+            entry = (grp.group_label, ordered_idx)
+            for idx in ordered_idx:
+                index_to_group[idx] = entry
+
+        groups: list[tuple[str | None, list[int]]] = []
+        visited: set[int] = set()
+        for idx in range(course_count):
+            if idx in visited:
+                continue
+            if idx in index_to_group:
+                label, indices = index_to_group[idx]
+                visited.update(indices)
+                groups.append((label, indices))
+            else:
+                visited.add(idx)
+                groups.append((None, [idx]))
+        return groups
 
 
 class EveningMenuPlan(BaseModel):
@@ -516,6 +854,11 @@ class EveningMenuPlan(BaseModel):
     total_budget_eur: float = Field(..., description="Requested total budget in EUR.")
     total_price_eur: float = Field(
         ..., description="Actual combined price of the recommended bottles."
+    )
+    total_bottles: int = Field(
+        default=3,
+        ge=1,
+        description="Total number of unique bottles recommended for the evening.",
     )
     average_compatibility_score: float = Field(
         ..., description="Average sensory affinity across all courses."
@@ -534,6 +877,10 @@ class EveningMenuPlan(BaseModel):
         min_length=3,
         max_length=7,
         description="Ordered 3-to-7 course wine progression.",
+    )
+    bottle_groups: list[EveningBottleGroup] = Field(
+        default_factory=list,
+        description="Unique bottle progression (1 entry per course or grouped courses).",
     )
     printable_card_title: str = Field(
         ..., description="Editorial title for the printable guest menu card."

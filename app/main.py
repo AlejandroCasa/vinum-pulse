@@ -9,6 +9,7 @@ from app.catalog import CURATED_DISHES, CURATED_WINES
 from app.database import SessionLocal, engine, settings
 from app.gastronomy_bridge import GastronomyPostgresBridge
 from app.schemas import (
+    CellarAnalyticsResponse,
     CellarCreateRequest,
     CellarItem,
     Dish,
@@ -18,6 +19,7 @@ from app.schemas import (
     GeoJsonFeatureCollection,
     PairingRecommendation,
     RegionSummary,
+    WineCreateRequest,
     WineProfile,
     WineType,
 )
@@ -58,6 +60,7 @@ gastronomy_bridge = GastronomyPostgresBridge(
 )
 if gastronomy_bridge.enabled:
     gastronomy_bridge.sync_catalog(CURATED_WINES, CURATED_DISHES)
+    gastronomy_bridge.sync_recipes_as_dishes()
 sommelier = SommelierEngine(
     session_factory=SessionLocal,
     gastronomy_bridge=gastronomy_bridge,
@@ -90,7 +93,7 @@ def list_wines(
         description="Search by wine name, winery, appellation, or country",
     ),
     limit: int = Query(
-        default=250, ge=1, le=500, description="Maximum number of items to return"
+        default=500, ge=1, le=1000, description="Maximum number of items to return"
     ),
     offset: int = Query(
         default=0, ge=0, description="Number of items to skip for pagination"
@@ -106,6 +109,23 @@ def list_wines(
         limit=limit,
         offset=offset,
     )
+
+
+@app.post(
+    "/api/v1/wines",
+    response_model=WineProfile,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Catalog"],
+)
+def create_wine(payload: WineCreateRequest) -> WineProfile:
+    """Register a wine in the global catalog with deterministic 5D analysis."""
+    try:
+        return sommelier.create_wine(payload)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        ) from exc
 
 
 @app.get("/api/v1/dishes", response_model=list[Dish], tags=["Catalog"])
@@ -205,6 +225,16 @@ def plan_evening_menu(request: EveningMenuRequest) -> EveningMenuPlan:
 def list_cellar(user_id: str = "sommelier") -> list[CellarItem]:
     """Retrieve all bottles stored in user's personal cellar."""
     return sommelier.get_cellar(user_id=user_id)
+
+
+@app.get(
+    "/api/v1/cellar/analytics",
+    response_model=CellarAnalyticsResponse,
+    tags=["Cellar"],
+)
+def get_cellar_analytics(user_id: str = "sommelier") -> CellarAnalyticsResponse:
+    """Compute cellar valuation, diversification, and drinking-window alerts."""
+    return sommelier.get_cellar_analytics(user_id=user_id)
 
 
 @app.post("/api/v1/cellar", response_model=CellarItem, tags=["Cellar"])

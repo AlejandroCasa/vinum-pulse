@@ -213,13 +213,20 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
         }
 
         /* Print Media Styles for Printable Menu Card */
+        @page {
+            size: A4 portrait;
+            margin: 14mm 16mm;
+        }
         @media print {
             body {
                 background-color: #FAF6EE !important;
                 color: #231B16 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
             }
             .no-print, .print-hide-price, [data-price], #plan-total-price,
             #app-header, header, footer, #toast-container, #error-banner,
+            #add-wine-modal,
             #panel-atlas, #panel-carte, #panel-bodega,
             #occasion-selector, #plan-inputs-container, #btn-generate-menu-plan,
             #btn-print-menu, #progression-chart-panel,
@@ -239,10 +246,20 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                 width: 100% !important;
                 max-width: 100% !important;
                 margin: 0 auto !important;
-                border: 2px solid #231B16 !important;
+                border: 1.5px solid #231B16 !important;
                 box-shadow: none !important;
-                padding: 2.5rem !important;
-                page-break-inside: avoid;
+                padding: 1.75rem 2rem !important;
+                break-inside: auto !important;
+                page-break-inside: auto !important;
+            }
+            .print-card-header, .print-course-heading,
+            #printable-menu-card h3, #printable-menu-card h4 {
+                break-after: avoid !important;
+                page-break-after: avoid !important;
+            }
+            .print-course-block, .print-group-block, #print-progression-curve-section {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
             }
         }
     </style>
@@ -600,11 +617,27 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                                 <button type="button" data-type="Vermouth" class="style-tab pb-1.5 text-sm border-b-2 border-transparent text-walnut hover:text-espresso cursor-pointer">Vermut</button>
                             </div>
                         </div>
+
+                        <div class="space-y-2.5">
+                            <span class="block text-sm text-walnut">País de Origen</span>
+                            <div class="flex flex-wrap gap-x-5 gap-y-2 border-b border-espresso/10 pb-1" id="country-selector" role="group" aria-label="País preferido de maridaje">
+                                <button type="button" data-country="" class="pairing-country-tab pb-1.5 text-sm font-medium border-b-2 border-bordeaux text-bordeaux cursor-pointer">Todos</button>
+                                <button type="button" data-country="España" class="pairing-country-tab pb-1.5 text-sm border-b-2 border-transparent text-walnut hover:text-espresso cursor-pointer">España</button>
+                                <button type="button" data-country="Francia" class="pairing-country-tab pb-1.5 text-sm border-b-2 border-transparent text-walnut hover:text-espresso cursor-pointer">Francia</button>
+                                <button type="button" data-country="Italia" class="pairing-country-tab pb-1.5 text-sm border-b-2 border-transparent text-walnut hover:text-espresso cursor-pointer">Italia</button>
+                                <button type="button" data-country="Inglaterra" class="pairing-country-tab pb-1.5 text-sm border-b-2 border-transparent text-walnut hover:text-espresso cursor-pointer">Inglaterra</button>
+                            </div>
+                        </div>
                     </section>
                 </aside>
 
                 <!-- Right: Le Choix du Sommelier (7 cols) -->
                 <section id="results-section" class="lg:col-span-7 lg:border-l lg:border-espresso/12 lg:pl-10 space-y-6">
+                    <div id="res-fallback-note" class="hidden px-3.5 py-2 rounded bg-butter/80 border border-brass/35 text-xs font-mono text-walnut"></div>
+                    <div id="res-recipe-link-wrap" class="hidden flex items-center justify-between gap-2 px-3.5 py-2 rounded bg-butter/60 border border-espresso/12 text-xs font-mono">
+                        <span class="text-walnut">Receta vinculada en Mise en Place MD</span>
+                        <a id="res-recipe-link" href="#" target="_blank" rel="noopener noreferrer" class="text-bordeaux hover:underline font-medium">Abrir receta paso a paso →</a>
+                    </div>
                     <!-- Wine Header -->
                     <div class="flex flex-wrap justify-between items-baseline gap-4 border-b border-espresso/15 pb-5">
                         <div class="space-y-1">
@@ -712,8 +745,11 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                             Explora, filtra por país, denominación, estilo o rango de precio, y navega por páginas o agrupaciones con agilidad
                         </p>
                     </div>
-                    <div class="flex items-center gap-3">
+                    <div class="flex flex-wrap items-center gap-3">
                         <span id="catalog-count-label" class="text-xs font-mono text-walnut tabular-nums">__KPI_WINES_COUNT__ vinos</span>
+                        <button type="button" id="btn-open-add-wine-modal" class="px-3 py-1.5 bg-bordeaux text-cream text-[11px] font-mono uppercase tracking-wider rounded hover:bg-bordeaux/90 transition shadow-2xs cursor-pointer">
+                            + Añadir Vino
+                        </button>
                         <button type="button" id="btn-catalog-reset" class="hidden text-xs font-mono text-bordeaux underline underline-offset-4 cursor-pointer">
                             Limpiar filtros
                         </button>
@@ -950,7 +986,7 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
 
                     <!-- Carta de Velada Imprimible para Invitados (#printable-menu-card) -->
                     <div id="printable-menu-card" class="bg-[#FAF6EE] border-2 border-espresso/30 rounded p-8 sm:p-12 space-y-8 shadow-xs max-w-3xl mx-auto my-6">
-                        <div class="text-center space-y-2 border-b border-espresso/15 pb-6">
+                        <div class="print-card-header text-center space-y-2 border-b border-espresso/15 pb-6">
                             <div class="flex items-center justify-center gap-3 text-bordeaux">
                                 <span class="h-px w-10 bg-espresso/25"></span>
                                 <span class="text-[11px] font-mono uppercase tracking-widest text-bordeaux font-medium">Carte des Vins &amp; Menu</span>
@@ -960,9 +996,17 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                             <p id="print-card-subtitle" class="font-serif italic text-sm text-walnut">Maridaje enológico preparado por el Sumiller de Vinum Pulse</p>
                         </div>
 
-                        <div id="print-courses-list" class="space-y-6 divide-y divide-espresso/10"></div>
+                        <div id="print-courses-list" class="space-y-6 divide-y divide-espresso/12"></div>
 
-                        <div class="text-center pt-6 border-t border-espresso/15 text-xs font-serif italic text-walnut space-y-1">
+                        <div id="print-progression-curve-section" class="print-course-block pt-6 border-t border-espresso/15 space-y-3">
+                            <div class="print-course-heading flex items-baseline justify-between gap-2">
+                                <span class="text-[10px] font-mono uppercase tracking-widest text-bordeaux font-semibold">Trayectoria Sensorial de la Velada</span>
+                                <span id="print-svg-progression-badge" class="text-[10px] font-mono text-walnut">Progresión Ascendente</span>
+                            </div>
+                            <div id="print-progression-svg-container" class="w-full"></div>
+                        </div>
+
+                        <div class="print-course-block text-center pt-5 border-t border-espresso/15 text-xs font-serif italic text-walnut space-y-1">
                             <p>Vinum Pulse · Caviste &amp; Table · Bodega y Gastronomía Europea</p>
                             <p class="text-[10px] font-mono text-walnut/70 uppercase tracking-widest">Salud y buen provecho</p>
                         </div>
@@ -996,6 +1040,9 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                         Gestiona tus botellas reales, controla la valoración de tu cava y detecta añadas en su momento óptimo de descorche
                     </p>
                 </div>
+                <button type="button" id="btn-bodega-add-wine" onclick="openAddWineModal()" class="px-3.5 py-2 bg-cream hover:bg-butter text-bordeaux border border-bordeaux/30 text-xs font-mono rounded transition cursor-pointer">
+                    + Añadir Vino al Catálogo
+                </button>
             </div>
 
             <!-- Cellar Analytics KPI Bento Strip -->
@@ -1010,9 +1057,10 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                 </div>
 
                 <div class="bg-butter/60 border border-espresso/12 rounded p-4 space-y-1">
-                    <div class="text-[11px] font-mono text-walnut uppercase tracking-wider">Valoración Total</div>
+                    <div class="text-[11px] font-mono text-walnut uppercase tracking-wider">Valoración &amp; Plusvalía</div>
                     <div id="cellar-kpi-valuation" class="font-serif text-3xl text-espresso tabular-nums">0.00 €</div>
-                    <div id="cellar-kpi-avg-price" class="text-xs font-mono text-walnut tabular-nums">Media: 0.00 € / bot.</div>
+                    <div id="cellar-kpi-avg-price" class="text-xs font-mono text-walnut tabular-nums">Coste: 0.00 € · Media: 0.00 €</div>
+                    <div id="cellar-kpi-gain" class="text-[11px] font-mono text-sage tabular-nums">+0.00 € (0.0%)</div>
                 </div>
 
                 <div class="bg-butter/60 border border-espresso/12 rounded p-4 space-y-1">
@@ -1028,6 +1076,33 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                     <div class="text-[11px] font-mono text-walnut uppercase tracking-wider">Ventana de Consumo</div>
                     <div id="cellar-kpi-peak" class="font-serif text-3xl text-sage tabular-nums">0 listas</div>
                     <div id="cellar-kpi-peak-detail" class="text-xs font-mono text-walnut">0 prioritarias · 0 en guarda</div>
+                </div>
+            </div>
+
+            <!-- Cellar Diversification Breakdown & Prioritized Drinking Window Alerts -->
+            <div id="cellar-insights-strip" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div id="cellar-diversification-panel" class="lg:col-span-6 bg-cream border border-espresso/15 rounded p-5 space-y-4">
+                    <div class="flex items-baseline justify-between border-b border-espresso/10 pb-2">
+                        <h3 class="font-serif text-xl text-espresso">Diversificación de Cava</h3>
+                        <span class="text-[10px] font-mono uppercase tracking-wider text-walnut">País · D.O. · Estilo</span>
+                    </div>
+                    <div id="cellar-diversification-content" class="space-y-3 text-xs text-walnut">
+                        Añade botellas para visualizar el reparto por país, apelación y tipología (incluyendo vermuts).
+                    </div>
+                </div>
+
+                <div id="cellar-alerts-panel" class="lg:col-span-6 bg-cream border border-espresso/15 rounded p-5 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-espresso/10 pb-2">
+                        <h3 class="font-serif text-xl text-espresso">Alertas de Ventana Óptima</h3>
+                        <div id="cellar-alert-quick-pills" class="flex flex-wrap gap-1.5 text-[10px] font-mono">
+                            <button type="button" data-alert-window="amber" class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 cursor-pointer">Prioritario</button>
+                            <button type="button" data-alert-window="gold" class="px-2 py-0.5 rounded bg-brass/15 text-brass border border-brass/30 cursor-pointer">Guarda</button>
+                            <button type="button" data-alert-window="green" class="px-2 py-0.5 rounded bg-sage/15 text-sage border border-sage/30 cursor-pointer">Óptimo</button>
+                        </div>
+                    </div>
+                    <div id="cellar-alerts-list" class="space-y-2 max-h-[210px] overflow-y-auto pr-1 text-xs text-walnut">
+                        Sin alertas activas de descorche.
+                    </div>
                 </div>
             </div>
 
@@ -1096,6 +1171,98 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
         </section>
     </main>
 
+    <!-- Modal: Alta Manual de Vino en el Catálogo Global -->
+    <div id="add-wine-modal" role="dialog" aria-modal="true" aria-labelledby="add-wine-modal-title" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-espresso/45 backdrop-blur-xs no-print">
+        <div class="bg-cream border border-espresso/20 rounded shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 space-y-5">
+            <div class="flex items-start justify-between gap-4 border-b border-espresso/15 pb-3">
+                <div>
+                    <div class="text-[10px] font-mono uppercase tracking-widest text-bordeaux">Catálogo Global SQLite &amp; Motor 5D</div>
+                    <h3 id="add-wine-modal-title" class="font-serif text-2xl text-espresso">Añadir Vino al Catálogo</h3>
+                </div>
+                <button type="button" id="btn-close-add-wine-modal" aria-label="Cerrar modal" class="text-walnut hover:text-espresso font-mono text-lg leading-none px-2 py-1 cursor-pointer">&times;</button>
+            </div>
+
+            <form id="add-wine-form" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="sm:col-span-2 space-y-1">
+                        <label for="new-wine-name" class="block text-xs font-mono text-walnut uppercase">Nombre del vino *</label>
+                        <input id="new-wine-name" type="text" required placeholder="Ej. Viña Tondonia Reserva" class="w-full bg-[#FAF6EE] border border-espresso/20 rounded px-3 py-2 text-sm text-espresso focus:border-bordeaux focus:ring-0">
+                    </div>
+                    <div class="space-y-1">
+                        <label for="new-wine-vintage" class="block text-xs font-mono text-walnut uppercase">Añada *</label>
+                        <input id="new-wine-vintage" type="number" min="1900" max="2100" value="2020" required class="w-full bg-[#FAF6EE] border border-espresso/20 rounded px-3 py-2 text-sm font-mono text-espresso tabular-nums focus:border-bordeaux focus:ring-0">
+                    </div>
+                </div>
+
+                <div class="space-y-1">
+                    <label for="new-wine-winery" class="block text-xs font-mono text-walnut uppercase">Bodega *</label>
+                    <input id="new-wine-winery" type="text" list="known-wineries-datalist" required placeholder="Ej. La Rioja Alta, S.A. o Nueva Bodega" class="w-full bg-[#FAF6EE] border border-espresso/20 rounded px-3 py-2 text-sm text-espresso focus:border-bordeaux focus:ring-0">
+                    <datalist id="known-wineries-datalist"></datalist>
+                    <p id="new-wine-winery-hint" class="text-[11px] font-mono text-walnut/90">
+                        Si la bodega ya existe en el catálogo, heredará automáticamente su D.O., país y coordenadas.
+                    </p>
+                </div>
+
+                <div id="new-wine-location-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded bg-butter/50 border border-espresso/12">
+                    <div class="space-y-1">
+                        <label for="new-wine-appellation" class="block text-xs font-mono text-walnut uppercase">Denominación / D.O.</label>
+                        <input id="new-wine-appellation" type="text" list="known-appellations-datalist" placeholder="Ej. D.O.Ca. Rioja" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-sm text-espresso focus:border-bordeaux focus:ring-0">
+                        <datalist id="known-appellations-datalist"></datalist>
+                    </div>
+                    <div class="space-y-1">
+                        <label for="new-wine-country" class="block text-xs font-mono text-walnut uppercase">País</label>
+                        <select id="new-wine-country" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-sm text-espresso focus:border-bordeaux focus:ring-0">
+                            <option value="">Automático / por D.O.</option>
+                            <option value="España">España</option>
+                            <option value="Francia">Francia</option>
+                            <option value="Italia">Italia</option>
+                            <option value="Inglaterra">Inglaterra</option>
+                        </select>
+                    </div>
+                </div>
+
+                <details class="rounded border border-espresso/12 bg-butter/30 p-3 space-y-3">
+                    <summary class="text-xs font-mono text-bordeaux cursor-pointer select-none">
+                        Detalles enológicos opcionales (análisis 5D automático si se omiten)
+                    </summary>
+                    <div class="grid grid-cols-2 gap-3 pt-2">
+                        <div class="space-y-1">
+                            <label for="new-wine-type" class="block text-[11px] font-mono text-walnut uppercase">Tipo</label>
+                            <select id="new-wine-type" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-xs text-espresso">
+                                <option value="">Inferir automáticamente</option>
+                                <option value="Red">Tinto</option>
+                                <option value="White">Blanco</option>
+                                <option value="Sparkling">Espumoso</option>
+                                <option value="Rose">Rosado</option>
+                                <option value="Fortified">Generoso</option>
+                                <option value="Vermouth">Vermut</option>
+                            </select>
+                        </div>
+                        <div class="space-y-1">
+                            <label for="new-wine-price" class="block text-[11px] font-mono text-walnut uppercase">Precio (€)</label>
+                            <input id="new-wine-price" type="number" min="1" step="0.5" placeholder="Auto" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-xs font-mono text-espresso tabular-nums">
+                        </div>
+                    </div>
+                    <div class="space-y-1">
+                        <label for="new-wine-tagline" class="block text-[11px] font-mono text-walnut uppercase">Tagline sensorial</label>
+                        <input id="new-wine-tagline" type="text" placeholder="Opcional · Se genera automáticamente" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-xs text-espresso">
+                    </div>
+                    <div class="space-y-1">
+                        <label for="new-wine-notes" class="block text-[11px] font-mono text-walnut uppercase">Notas de cata</label>
+                        <textarea id="new-wine-notes" rows="2" placeholder="Opcional · Se genera automáticamente" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-xs text-espresso"></textarea>
+                    </div>
+                </details>
+
+                <p id="add-wine-error" class="hidden text-xs font-mono text-bordeaux bg-butter px-3 py-2 rounded border border-bordeaux/30"></p>
+
+                <div class="flex items-center justify-end gap-3 pt-2 border-t border-espresso/12">
+                    <button type="button" id="btn-cancel-add-wine" class="px-4 py-2 text-xs font-mono text-walnut hover:text-espresso border border-espresso/15 rounded cursor-pointer">Cancelar</button>
+                    <button type="submit" id="btn-submit-add-wine" class="px-5 py-2 bg-bordeaux text-cream text-xs font-mono uppercase tracking-wider rounded hover:bg-bordeaux/90 transition cursor-pointer">Analizar y Guardar Vino</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Non-intrusive Toast Notification Container -->
     <div id="toast-container" aria-live="polite" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2.5rem)] pointer-events-none no-print"></div>
 
@@ -1111,6 +1278,7 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
         let allWines = [];
         let allRegions = [];
         let cellarItems = [];
+        let cellarAnalytics = null;
         let atlasFeatures = [];
 
         let selectedDishId = "chuleton-brasa";
@@ -1119,6 +1287,7 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
         let activeAtlasLayer = "wineries";
         let activeAtlasFeature = null;
         let preferredType = null;
+        let preferredCountry = null;
         let currentPairingRec = null;
 
         const EUROPE_DEFAULT_VIEW = {
@@ -1393,6 +1562,7 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                 generateMenuPlan();
 
                 populateCellarWineSelect();
+                populateKnownWineriesDatalist();
                 await loadCellar();
                 await initAtlas();
             } catch (err) {
@@ -1540,6 +1710,19 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                     btn.classList.add(...activeClasses);
                     btn.classList.remove(...idleClasses);
                     preferredType = btn.getAttribute("data-type") || null;
+                    fetchRecommendation();
+                });
+            });
+
+            document.querySelectorAll(".pairing-country-tab").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    document.querySelectorAll(".pairing-country-tab").forEach(b => {
+                        b.classList.remove(...activeClasses);
+                        b.classList.add(...idleClasses);
+                    });
+                    btn.classList.add(...activeClasses);
+                    btn.classList.remove(...idleClasses);
+                    preferredCountry = btn.getAttribute("data-country") || null;
                     fetchRecommendation();
                 });
             });
@@ -1741,15 +1924,34 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
 
             document.querySelectorAll(".cellar-filter-btn").forEach(btn => {
                 btn.addEventListener("click", () => {
-                    cellarWindowFilter = btn.getAttribute("data-window") || "all";
-                    document.querySelectorAll(".cellar-filter-btn").forEach(b => {
-                        const isMatch = b === btn;
-                        b.classList.toggle("is-active", isMatch);
-                        b.classList.toggle("bg-cream", !isMatch);
-                        b.classList.toggle("text-walnut", !isMatch);
-                    });
-                    renderCellar();
+                    setCellarWindowFilter(btn.getAttribute("data-window") || "all");
                 });
+            });
+
+            document.querySelectorAll("#cellar-alert-quick-pills [data-alert-window]").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const target = btn.getAttribute("data-alert-window") || "all";
+                    setCellarWindowFilter(cellarWindowFilter === target ? "all" : target);
+                });
+            });
+
+            // Add Wine Global Modal listeners
+            document.getElementById("btn-open-add-wine-modal")?.addEventListener("click", openAddWineModal);
+            document.getElementById("btn-close-add-wine-modal")?.addEventListener("click", closeAddWineModal);
+            document.getElementById("btn-cancel-add-wine")?.addEventListener("click", closeAddWineModal);
+            document.getElementById("add-wine-modal")?.addEventListener("click", (e) => {
+                if (e.target && e.target.id === "add-wine-modal") closeAddWineModal();
+            });
+            document.addEventListener("keydown", (e) => {
+                const modal = document.getElementById("add-wine-modal");
+                if (e.key === "Escape" && modal && !modal.classList.contains("hidden")) {
+                    closeAddWineModal();
+                }
+            });
+            document.getElementById("new-wine-winery")?.addEventListener("input", updateNewWineWineryHint);
+            document.getElementById("add-wine-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                await handleCreateWineSubmit();
             });
         }
 
@@ -1759,7 +1961,8 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             const payload = {
                 dish_id: selectedDishId,
                 max_budget_eur: budget,
-                preferred_type: preferredType
+                preferred_type: preferredType,
+                preferred_country: preferredCountry
             };
 
             try {
@@ -1933,6 +2136,27 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             document.getElementById("res-tagline").textContent = wine.tagline || (wine.winery + " · " + wine.appellation);
             document.getElementById("res-explanation").textContent = rec.sommelier_explanation;
             document.getElementById("res-notes").textContent = `«${wine.tasting_notes}»`;
+
+            const fallbackEl = document.getElementById("res-fallback-note");
+            if (fallbackEl) {
+                if (rec.fallback_note) {
+                    fallbackEl.textContent = rec.fallback_note;
+                    fallbackEl.classList.remove("hidden");
+                } else {
+                    fallbackEl.classList.add("hidden");
+                }
+            }
+
+            const recipeWrap = document.getElementById("res-recipe-link-wrap");
+            const recipeLink = document.getElementById("res-recipe-link");
+            if (recipeWrap && recipeLink) {
+                if (rec.dish_recipe_url) {
+                    recipeLink.href = rec.dish_recipe_url;
+                    recipeWrap.classList.remove("hidden");
+                } else {
+                    recipeWrap.classList.add("hidden");
+                }
+            }
 
             renderBottleVisual(wine);
 
@@ -3229,10 +3453,36 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
         const PLANNER_EXTRA_SEQUENCE = ["Aperitivo", "Pescado / Marisco", "Pasta / Arroz", "Quesos"];
 
         let plannerCourses = [
-            { course_type: "Entrante", dish_id: "salmorejo-cordobes" },
-            { course_type: "Principal", dish_id: "chuleton-brasa" },
-            { course_type: "Postre", dish_id: "queso-manchego" }
+            { course_type: "Entrante", dish_id: "salmorejo-cordobes", shareWithPrev: false },
+            { course_type: "Principal", dish_id: "chuleton-brasa", shareWithPrev: false },
+            { course_type: "Postre", dish_id: "queso-manchego", shareWithPrev: false }
         ];
+
+        function getPlannerBottleGroups() {
+            const groups = [];
+            let current = [];
+            plannerCourses.forEach((c, idx) => {
+                if (idx === 0 || !c.shareWithPrev) {
+                    if (current.length > 0) groups.push(current);
+                    current = [idx];
+                } else {
+                    current.push(idx);
+                }
+            });
+            if (current.length > 0) groups.push(current);
+            return groups;
+        }
+
+        function buildCourseGroupsPayload() {
+            const groups = getPlannerBottleGroups();
+            if (!groups.some(g => g.length > 1)) return null;
+            return groups.map(indices => ({
+                group_label: indices.length > 1
+                    ? `Vino Compartido · Pases ${indices.map(i => i + 1).join(" & ")}`
+                    : null,
+                course_indices: indices
+            }));
+        }
 
         function inferCourseTypeForCategory(cat) {
             if (cat === "Tapas y Pintxos") return "Aperitivo";
@@ -3254,12 +3504,17 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
 
         function syncPlannerBudgetControls() {
             const count = plannerCourses.length;
+            const bottleCount = getPlannerBottleGroups().length;
             const badge = document.getElementById("plan-courses-count-badge");
-            if (badge) badge.textContent = `${count} Pases · ${count} Vinos Maridados`;
+            if (badge) {
+                badge.textContent = `${count} Pases · ${bottleCount} ${bottleCount === 1 ? "Botella" : "Botellas"}`;
+            }
             const btnGen = document.getElementById("btn-generate-menu-plan");
             if (btnGen) btnGen.textContent = `Diseñar Velada de ${count} Pases`;
             const budgetLabel = document.getElementById("plan-budget-label");
-            if (budgetLabel) budgetLabel.textContent = `Presupuesto total de la velada (${count} botellas)`;
+            if (budgetLabel) {
+                budgetLabel.textContent = `Presupuesto total de la velada (${bottleCount} ${bottleCount === 1 ? "botella" : "botellas"})`;
+            }
             const addBtn = document.getElementById("btn-add-course");
             if (addBtn) {
                 addBtn.disabled = count >= 7;
@@ -3269,7 +3524,7 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             const slider = document.getElementById("plan-budget-slider");
             const valLabel = document.getElementById("plan-budget-value");
             if (slider && valLabel) {
-                const minSuggested = count * 20;
+                const minSuggested = bottleCount * 20;
                 if (parseFloat(slider.value) < minSuggested) {
                     const bumped = Math.min(500, Math.ceil(minSuggested / 5) * 5);
                     slider.value = bumped;
@@ -3296,16 +3551,32 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
 
             syncPlannerBudgetControls();
             const canRemove = plannerCourses.length > 3;
+            const groups = getPlannerBottleGroups();
+            const courseToGroup = {};
+            groups.forEach((indices, gIdx) => {
+                indices.forEach(ci => {
+                    courseToGroup[ci] = { groupNum: gIdx + 1, size: indices.length };
+                });
+            });
 
             container.innerHTML = plannerCourses.map((course, idx) => {
                 const typeOpts = PLANNER_COURSE_TYPES.map(t =>
                     `<option value="${escapeHtml(t.value)}" ${t.value === course.course_type ? "selected" : ""}>${escapeHtml(t.value)}</option>`
                 ).join("");
                 const dishOpts = buildDishOptionsForCourseType(course.course_type, course.dish_id);
+                const gInfo = courseToGroup[idx] || { groupNum: idx + 1, size: 1 };
+                const isShared = gInfo.size > 1;
+                const toggleBtn = idx > 0
+                    ? `<button type="button" data-toggle-group-prev="${idx}" class="btn-toggle-group-prev w-full py-1 px-2 rounded border text-[10px] font-mono transition cursor-pointer ${course.shareWithPrev ? "border-bordeaux bg-bordeaux/10 text-bordeaux font-medium" : "border-espresso/15 bg-butter/40 text-walnut hover:border-bordeaux hover:text-bordeaux"}">${course.shareWithPrev ? `✓ Comparte botella con Pase ${idx} (separar)` : `↺ Compartir botella con Pase ${idx}`}</button>`
+                    : `<div class="text-[10px] font-mono text-walnut/80 py-1">${isShared ? `Botella ${gInfo.groupNum} compartida (${gInfo.size} pases)` : "Apertura de velada"}</div>`;
+
                 return `
-                    <div class="bg-cream/90 border border-espresso/15 rounded p-3.5 space-y-2.5" data-course-index="${idx}">
+                    <div class="bg-cream/90 border ${isShared ? "border-bordeaux/45 ring-1 ring-bordeaux/15" : "border-espresso/15"} rounded p-3.5 space-y-2.5" data-course-index="${idx}">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-mono text-bordeaux uppercase tracking-wide font-semibold">${idx + 1}.º Pase</span>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-xs font-mono text-bordeaux uppercase tracking-wide font-semibold">${idx + 1}.º Pase</span>
+                                ${isShared ? `<span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-bordeaux text-cream">Botella ${gInfo.groupNum}</span>` : ""}
+                            </div>
                             ${canRemove ? `<button type="button" data-remove-course="${idx}" class="btn-remove-course text-[11px] font-mono text-walnut hover:text-bordeaux px-1.5 py-0.5 rounded border border-espresso/15 cursor-pointer" title="Quitar pase">&times; Quitar</button>` : `<span class="text-[10px] font-mono text-walnut/70">Pase base</span>`}
                         </div>
                         <div class="space-y-1">
@@ -3319,6 +3590,9 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                             <select data-course-dish-idx="${idx}" class="plan-course-dish-select w-full bg-cream border border-espresso/20 rounded p-2 text-sm font-serif text-espresso focus:border-bordeaux focus:ring-0">
                                 ${dishOpts}
                             </select>
+                        </div>
+                        <div class="pt-1 border-t border-espresso/10">
+                            ${toggleBtn}
                         </div>
                     </div>
                 `;
@@ -3349,6 +3623,17 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                     removePlannerCourse(idx);
                 });
             });
+
+            container.querySelectorAll(".btn-toggle-group-prev").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const idx = parseInt(btn.getAttribute("data-toggle-group-prev"), 10);
+                    if (idx > 0 && plannerCourses[idx]) {
+                        plannerCourses[idx].shareWithPrev = !plannerCourses[idx].shareWithPrev;
+                        renderPlannerCourses();
+                        generateMenuPlan();
+                    }
+                });
+            });
         }
 
         function addPlannerCourse() {
@@ -3356,7 +3641,8 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             const nextType = PLANNER_EXTRA_SEQUENCE[(plannerCourses.length - 3) % PLANNER_EXTRA_SEQUENCE.length] || "Principal";
             const newCourse = {
                 course_type: nextType,
-                dish_id: getDefaultDishForCourseType(nextType)
+                dish_id: getDefaultDishForCourseType(nextType),
+                shareWithPrev: false
             };
             const insertAt = Math.max(1, plannerCourses.length - 1);
             plannerCourses.splice(insertAt, 0, newCourse);
@@ -3375,6 +3661,7 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
         function removePlannerCourse(idx) {
             if (plannerCourses.length <= 3) return;
             plannerCourses.splice(idx, 1);
+            if (plannerCourses[0]) plannerCourses[0].shareWithPrev = false;
             renderPlannerCourses();
             generateMenuPlan();
         }
@@ -3393,12 +3680,16 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             }
 
             if (plannerCourses[targetIdx]) {
-                plannerCourses[targetIdx] = { course_type: inferredType, dish_id: dish.id };
+                plannerCourses[targetIdx] = {
+                    course_type: inferredType,
+                    dish_id: dish.id,
+                    shareWithPrev: plannerCourses[targetIdx].shareWithPrev || false
+                };
             }
             renderPlannerCourses();
 
             const singleBudget = parseFloat(document.getElementById("budget-slider")?.value || "50");
-            const smartTotalBudget = Math.min(500, Math.max(45, Math.round((singleBudget * plannerCourses.length * 0.85) / 5) * 5));
+            const smartTotalBudget = Math.min(500, Math.max(45, Math.round((singleBudget * getPlannerBottleGroups().length * 0.85) / 5) * 5));
             const planSlider = document.getElementById("plan-budget-slider");
             const planVal = document.getElementById("plan-budget-value");
             if (planSlider && planVal) {
@@ -3415,9 +3706,10 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
 
         function populatePlannerSelects() {
             if (allDishes.length === 0) return;
-            plannerCourses = plannerCourses.map(c => ({
+            plannerCourses = plannerCourses.map((c, idx) => ({
                 course_type: c.course_type,
-                dish_id: allDishes.some(d => d.id === c.dish_id) ? c.dish_id : getDefaultDishForCourseType(c.course_type)
+                dish_id: allDishes.some(d => d.id === c.dish_id) ? c.dish_id : getDefaultDishForCourseType(c.course_type),
+                shareWithPrev: idx > 0 ? Boolean(c.shareWithPrev) : false
             }));
             renderPlannerCourses();
         }
@@ -3430,12 +3722,16 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                 course_type: c.course_type,
                 dish_id: c.dish_id
             }));
+            const courseGroupsPayload = buildCourseGroupsPayload();
 
             const payload = {
                 occasion: selectedOccasion,
                 courses: coursesPayload,
                 total_budget_eur: budget
             };
+            if (courseGroupsPayload) {
+                payload.course_groups = courseGroupsPayload;
+            }
 
             try {
                 const res = await fetch("/api/v1/pairings/menu-plan", {
@@ -3478,18 +3774,38 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                     vintage_semaphore: w.vintage_color,
                     fridge_tip: w.fridge,
                     uncork_tip: w.uncork,
-                    sommelier_note: w.note
+                    sommelier_note: w.note,
+                    group_id: `group-${idx + 1}`,
+                    group_label: `${idx + 1}.º Pase · ${c.course_type}`,
+                    shared_with_courses: [idx + 1]
                 };
             });
+
+            const bottleGroups = builtCourses.map(c => ({
+                group_id: c.group_id,
+                group_label: c.group_label,
+                course_numbers: [c.course_number],
+                course_titles: [c.course_title],
+                dish_names: [c.dish.name],
+                wine: c.wine,
+                compatibility_score: 95.0,
+                fridge_tip: c.fridge_tip,
+                uncork_tip: c.uncork_tip,
+                vintage_semaphore: c.vintage_semaphore,
+                vintage_status_label: c.vintage_status_label,
+                sommelier_note: c.sommelier_note
+            }));
 
             return {
                 occasion: occasion,
                 total_price_eur: builtCourses.reduce((acc, c) => acc + (c.wine.price_eur || 0), 0),
+                total_bottles: bottleGroups.length,
                 average_compatibility_score: 95.2,
                 progression_valid: true,
                 occasion_ambience_tip: "Copas finas preparadas por comensal y servicio pausado entre pases.",
                 progression_summary: `Progresión armónica ascendente en ${builtCourses.length} pases.`,
-                courses: builtCourses
+                courses: builtCourses,
+                bottle_groups: bottleGroups
             };
         }
 
@@ -3513,24 +3829,31 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             return lines;
         }
 
-        function formatProgressionCourseLabel(course, idx) {
-            const courseNum = (course && course.course_number) || (idx + 1);
-            const rawTitle = (course && course.course_title) || `${courseNum}.º Pase`;
-            const shortStage = rawTitle.includes("·") ? rawTitle.split("·").pop().trim() : rawTitle;
-            const wineName = (course && course.wine && course.wine.name) ? course.wine.name : "Vino seleccionado";
-            return [`${courseNum}.º Pase · ${shortStage}`, ...wrapChartLabel(wineName, 22)];
+        function formatProgressionCourseLabel(entry, idx) {
+            const nums = entry && Array.isArray(entry.course_numbers) && entry.course_numbers.length
+                ? entry.course_numbers
+                : [(entry && entry.course_number) || (idx + 1)];
+            const stagePrefix = nums.length > 1
+                ? `Pases ${nums.join("+")}`
+                : (() => {
+                    const rawTitle = (entry && (entry.group_label || entry.course_title)) || `${nums[0]}.º Pase`;
+                    const shortStage = rawTitle.includes("·") ? rawTitle.split("·").pop().trim() : rawTitle;
+                    return `${nums[0]}.º Pase · ${shortStage}`;
+                })();
+            const wineName = (entry && entry.wine && entry.wine.name) ? entry.wine.name : "Vino seleccionado";
+            return [stagePrefix, ...wrapChartLabel(wineName, 22)];
         }
 
-        function renderProgressionChart(courses, isValid) {
+        function renderProgressionChart(entries, isValid) {
             const badge = document.getElementById("plan-progression-badge");
             if (badge) {
                 badge.textContent = isValid !== false ? "Progresión Ascendente Óptima" : "Progresión de Contraste";
             }
             const canvas = document.getElementById("progressionChart");
-            if (!canvas || typeof Chart === "undefined" || !courses || courses.length === 0) return;
+            if (!canvas || typeof Chart === "undefined" || !entries || entries.length === 0) return;
 
-            const labels = courses.map((c, idx) => formatProgressionCourseLabel(c, idx));
-            const extract = (key) => courses.map(c => (c.wine && c.wine.sensory) ? c.wine.sensory[key] : 5.0);
+            const labels = entries.map((c, idx) => formatProgressionCourseLabel(c, idx));
+            const extract = (key) => entries.map(c => (c.wine && c.wine.sensory) ? c.wine.sensory[key] : 5.0);
 
             if (progressionChart) progressionChart.destroy();
             progressionChart = new Chart(canvas.getContext("2d"), {
@@ -3579,11 +3902,14 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                             callbacks: {
                                 title: (items) => {
                                     if (!items || !items.length) return "";
-                                    const c = courses[items[0].dataIndex];
-                                    if (!c) return "";
-                                    const wineName = (c.wine && c.wine.name) || "";
-                                    const dishName = (c.dish && c.dish.name) || c.dish_name || "";
-                                    return `${(c.course_number || (items[0].dataIndex + 1))}.º ${wineName}${dishName ? " — " + dishName : ""}`;
+                                    const entry = entries[items[0].dataIndex];
+                                    if (!entry) return "";
+                                    const wineName = (entry.wine && entry.wine.name) || "";
+                                    const dishesText = Array.isArray(entry.dish_names)
+                                        ? entry.dish_names.join(" + ")
+                                        : ((entry.dish && entry.dish.name) || entry.dish_name || "");
+                                    const nums = Array.isArray(entry.course_numbers) ? entry.course_numbers.join("+") : (entry.course_number || (items[0].dataIndex + 1));
+                                    return `Pase(s) ${nums}: ${wineName}${dishesText ? " — " + dishesText : ""}`;
                                 }
                             }
                         }
@@ -3592,51 +3918,156 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             });
         }
 
+        function renderPrintableProgressionSvg(entries, isValid) {
+            const container = document.getElementById("print-progression-svg-container");
+            const badge = document.getElementById("print-svg-progression-badge");
+            if (badge) {
+                badge.textContent = isValid !== false ? "Progresión Ascendente Óptima" : "Progresión de Contraste";
+            }
+            if (!container || !entries || entries.length === 0) return;
+
+            const width = 640;
+            const height = 210;
+            const padL = 44;
+            const padR = 36;
+            const padT = 18;
+            const padB = 56;
+            const plotW = width - padL - padR;
+            const plotH = height - padT - padB;
+            const count = entries.length;
+
+            const xAt = (idx) => count === 1
+                ? padL + plotW / 2
+                : padL + (idx / (count - 1)) * plotW;
+            const yAt = (val) => padT + plotH - ((Math.max(0, Math.min(10, val)) / 10) * plotH);
+
+            const gridLines = [2, 4, 6, 8, 10].map(v => {
+                const y = yAt(v).toFixed(1);
+                return `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="rgba(35,27,22,0.1)" stroke-width="0.8" />` +
+                    `<text x="${padL - 8}" y="${Number(y) + 3}" text-anchor="end" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#6A5A4F">${v}</text>`;
+            }).join("");
+
+            const series = [
+                { key: "body", label: "Cuerpo", color: "#6B1D28", dash: "" },
+                { key: "acidity", label: "Acidez", color: "#4F5D47", dash: "" },
+                { key: "tannins", label: "Taninos", color: "#231B16", dash: "4 3" },
+                { key: "oak", label: "Madera", color: "#9C6F38", dash: "" }
+            ];
+
+            const pathsHtml = series.map(s => {
+                const pts = entries.map((e, i) => {
+                    const val = (e.wine && e.wine.sensory && typeof e.wine.sensory[s.key] === "number") ? e.wine.sensory[s.key] : 5.0;
+                    return { x: xAt(i), y: yAt(val) };
+                });
+                const lineSvg = pts.length > 1
+                    ? `<polyline fill="none" stroke="${s.color}" stroke-width="2" ${s.dash ? `stroke-dasharray="${s.dash}"` : ""} points="${pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}" />`
+                    : "";
+                const dotsSvg = pts.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.2" fill="${s.color}" stroke="#FAF6EE" stroke-width="1" />`).join("");
+                return lineSvg + dotsSvg;
+            }).join("");
+
+            const labelsHtml = entries.map((e, i) => {
+                const x = xAt(i).toFixed(1);
+                const nums = Array.isArray(e.course_numbers) && e.course_numbers.length ? e.course_numbers : [(e.course_number || i + 1)];
+                const stageTxt = nums.length > 1 ? `Pases ${nums.join("&")}` : `Pase ${nums[0]}`;
+                const rawWine = (e.wine && e.wine.name) ? e.wine.name : "";
+                const shortWine = rawWine.length > 18 ? `${rawWine.slice(0, 16)}…` : rawWine;
+                return `<line x1="${x}" y1="${padT + plotH}" x2="${x}" y2="${padT + plotH + 4}" stroke="rgba(35,27,22,0.3)" stroke-width="0.8" />` +
+                    `<text x="${x}" y="${padT + plotH + 15}" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#6B1D28">${escapeHtml(stageTxt)}</text>` +
+                    `<text x="${x}" y="${padT + plotH + 27}" text-anchor="middle" font-family="'Instrument Serif', Georgia, serif" font-size="10.5" fill="#231B16">${escapeHtml(shortWine)}</text>`;
+            }).join("");
+
+            const legendHtml = series.map((s, idx) => {
+                const lx = padL + idx * 110;
+                const ly = height - 10;
+                return `<line x1="${lx}" y1="${ly - 3}" x2="${lx + 14}" y2="${ly - 3}" stroke="${s.color}" stroke-width="2" ${s.dash ? `stroke-dasharray="${s.dash}"` : ""} />` +
+                    `<text x="${lx + 19}" y="${ly}" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#6A5A4F">${escapeHtml(s.label)}</text>`;
+            }).join("");
+
+            container.innerHTML = `
+                <svg id="print-progression-svg" viewBox="0 0 ${width} ${height}" class="w-full h-auto block" role="img" aria-label="Curva vectorial de progresión sensorial de la velada" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="3" fill="#FBF8F1" stroke="rgba(35,27,22,0.14)" stroke-width="1" />
+                    ${gridLines}
+                    <line x1="${padL}" y1="${padT + plotH}" x2="${width - padR}" y2="${padT + plotH}" stroke="rgba(35,27,22,0.28)" stroke-width="1" />
+                    ${pathsHtml}
+                    ${labelsHtml}
+                    ${legendHtml}
+                </svg>
+            `;
+        }
+
         function renderMenuPlanResults(data) {
             const totalPrice = data.total_price_eur || 0;
             const avgScore = data.average_compatibility_score || 95.0;
             const ambienceTip = data.occasion_ambience_tip || "Iluminación cálida y conversación sosegada.";
             const progressionSummary = data.progression_summary || "Progresión enológica armónica.";
             const courses = data.courses || [];
+            const bottleGroups = (data.bottle_groups && data.bottle_groups.length > 0)
+                ? data.bottle_groups
+                : courses.map((c, idx) => ({
+                    group_id: c.group_id || `group-${idx + 1}`,
+                    group_label: c.group_label || c.course_title || `${idx + 1}.º Pase`,
+                    course_numbers: [c.course_number || idx + 1],
+                    course_titles: [c.course_title || `${idx + 1}.º Pase`],
+                    dish_names: [(c.dish && c.dish.name) || c.dish_name || "Plato seleccionado"],
+                    wine: c.wine,
+                    compatibility_score: c.compatibility_score || 95.0,
+                    fridge_tip: c.fridge_tip,
+                    uncork_tip: c.uncork_tip,
+                    vintage_semaphore: c.vintage_semaphore,
+                    vintage_status_label: c.vintage_status_label,
+                    sommelier_note: c.sommelier_note
+                }));
 
             document.getElementById("plan-total-price").textContent = `${totalPrice.toFixed(2)} €`;
             document.getElementById("plan-avg-score").textContent = `${avgScore.toFixed(1)}%`;
             document.getElementById("plan-ambience-tip").textContent = `Ambiente: ${ambienceTip}`;
             document.getElementById("plan-progression-summary").textContent = progressionSummary;
             const addAllBtn = document.getElementById("btn-add-trio-cellar");
-            if (addAllBtn) addAllBtn.textContent = `+ Añadir ${courses.length} botellas a Bodega`;
+            if (addAllBtn) {
+                addAllBtn.textContent = `+ Añadir ${bottleGroups.length} ${bottleGroups.length === 1 ? "botella" : "botellas"} a Bodega`;
+            }
             const progTitle = document.getElementById("progression-chart-title");
-            if (progTitle) progTitle.textContent = `Curva de Progresión Sensorial (${courses.length} Pases)`;
+            if (progTitle) {
+                progTitle.textContent = `Curva de Progresión Sensorial (${courses.length} Pases · ${bottleGroups.length} ${bottleGroups.length === 1 ? "Botella" : "Botellas"})`;
+            }
             const printSub = document.getElementById("print-card-subtitle");
-            if (printSub) printSub.textContent = `Maridaje enológico de ${courses.length} pases preparado por el Sumiller de Vinum Pulse`;
+            if (printSub) {
+                printSub.textContent = `Maridaje enológico de ${courses.length} pases en ${bottleGroups.length} ${bottleGroups.length === 1 ? "botella" : "botellas"} preparado por el Sumiller de Vinum Pulse`;
+            }
 
-            renderProgressionChart(courses, data.progression_valid);
+            renderProgressionChart(bottleGroups, data.progression_valid);
+            renderPrintableProgressionSvg(bottleGroups, data.progression_valid);
 
             const coursesGrid = document.getElementById("plan-courses-grid");
-            coursesGrid.innerHTML = courses.map((course, idx) => {
-                const wine = course.wine || {};
-                const courseTitle = course.course_title || `${idx + 1}.º Pase`;
-                const dishName = (course.dish && course.dish.name) || course.dish_name || "Plato seleccionado";
-                const dishDesc = (course.dish && course.dish.description) || course.dish_description || "";
-                const vintageLabel = course.vintage_status_label || "En su cumbre hoy";
-                const semaphore = course.vintage_semaphore || "green";
+            coursesGrid.innerHTML = bottleGroups.map((grp) => {
+                const wine = grp.wine || {};
+                const vintageLabel = grp.vintage_status_label || "En su cumbre hoy";
+                const semaphore = grp.vintage_semaphore || "green";
+                const isMulti = grp.dish_names.length > 1;
 
                 let badgeColorClass = "bg-sage/15 text-sage border-sage/30";
                 if (semaphore === "gold") badgeColorClass = "bg-brass/15 text-brass border-brass/30";
                 else if (semaphore === "amber") badgeColorClass = "bg-amber-100 text-amber-900 border-amber-300";
 
+                const dishesHtml = grp.dish_names.map((dName, dIdx) => `
+                    <div class="space-y-0.5 ${dIdx > 0 ? "pt-1.5 border-t border-espresso/8" : ""}">
+                        ${isMulti ? `<div class="text-[10px] font-mono text-walnut uppercase">${escapeHtml(grp.course_titles[dIdx] || "")}</div>` : ""}
+                        <h4 class="font-serif text-xl text-espresso font-normal leading-tight">${escapeHtml(dName)}</h4>
+                    </div>
+                `).join("");
+
                 return `
-                    <div class="bg-cream border border-espresso/15 rounded p-5 space-y-4 flex flex-col justify-between shadow-2xs">
+                    <div class="bg-cream border ${isMulti ? "border-bordeaux/35" : "border-espresso/15"} rounded p-5 space-y-4 flex flex-col justify-between shadow-2xs">
                         <div class="space-y-3">
                             <div class="flex items-center justify-between gap-2 border-b border-espresso/10 pb-2">
-                                <span class="text-xs font-mono text-bordeaux uppercase tracking-wider font-semibold">${escapeHtml(courseTitle)}</span>
+                                <span class="text-xs font-mono text-bordeaux uppercase tracking-wider font-semibold">${escapeHtml(grp.group_label)}</span>
                                 <span class="text-[10px] font-mono px-2 py-0.5 rounded border ${badgeColorClass} font-medium">
                                     ${escapeHtml(vintageLabel)}
                                 </span>
                             </div>
-                            <div class="space-y-1">
-                                <h4 class="font-serif text-xl text-espresso font-normal leading-tight">${escapeHtml(dishName)}</h4>
-                                <div class="text-xs font-serif italic text-walnut">${escapeHtml(dishDesc)}</div>
+                            <div class="space-y-1.5">
+                                ${dishesHtml}
                             </div>
                             <div class="pt-2 border-t border-espresso/8 space-y-1">
                                 <div class="flex justify-between items-baseline gap-2">
@@ -3654,15 +4085,15 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                             <div class="bg-butter/60 rounded p-2.5 space-y-1.5 font-sans">
                                 <div class="text-[11px] text-espresso/90 flex items-start gap-1.5">
                                     <span class="shrink-0">❄️</span>
-                                    <span><strong>Nevera:</strong> ${escapeHtml(course.fridge_tip || 'Temperatura recomendada')}</span>
+                                    <span><strong>Nevera:</strong> ${escapeHtml(grp.fridge_tip || 'Temperatura recomendada')}</span>
                                 </div>
                                 <div class="text-[11px] text-espresso/90 flex items-start gap-1.5">
                                     <span class="shrink-0">🍾</span>
-                                    <span><strong>Descorche:</strong> ${escapeHtml(course.uncork_tip || 'Servicio directo')}</span>
+                                    <span><strong>Descorche:</strong> ${escapeHtml(grp.uncork_tip || 'Servicio directo')}</span>
                                 </div>
                             </div>
                             <div class="flex items-center justify-between gap-2 pt-1">
-                                <p class="text-[11px] text-walnut italic leading-relaxed line-clamp-2">${escapeHtml(course.sommelier_note || '')}</p>
+                                <p class="text-[11px] text-walnut italic leading-relaxed line-clamp-2">${escapeHtml(grp.sommelier_note || '')}</p>
                                 ${wine.id ? `<button type="button" data-course-wine-id="${escapeHtml(wine.id)}" class="btn-course-add-cellar shrink-0 px-2 py-1 text-[10px] font-mono rounded border border-bordeaux/30 text-bordeaux hover:bg-bordeaux hover:text-cream transition cursor-pointer">+ Bodega</button>` : ''}
                             </div>
                         </div>
@@ -3678,22 +4109,31 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
 
             const printList = document.getElementById("print-courses-list");
             document.getElementById("print-card-title").textContent = data.printable_card_title || data.occasion || selectedOccasion;
-            printList.innerHTML = courses.map((course, idx) => {
-                const wine = course.wine || {};
-                const courseTitle = course.course_title || `${idx + 1}.º Pase`;
-                const dishName = (course.dish && course.dish.name) || course.dish_name || "Plato seleccionado";
+            printList.innerHTML = bottleGroups.map((grp) => {
+                const wine = grp.wine || {};
+                const dishesBlock = grp.dish_names.map((dName, dIdx) => `
+                    <div class="space-y-0.5">
+                        ${grp.dish_names.length > 1 ? `<span class="text-[10px] font-mono text-walnut uppercase tracking-wide">${escapeHtml(grp.course_titles[dIdx] || "")}</span>` : ""}
+                        <h4 class="font-serif text-2xl text-espresso leading-snug">${escapeHtml(dName)}</h4>
+                    </div>
+                `).join("");
                 return `
-                    <div class="pt-4 first:pt-0 space-y-2">
-                        <div class="flex items-baseline justify-between text-xs font-mono text-bordeaux uppercase tracking-wider">
-                            <span class="font-semibold">${escapeHtml(courseTitle)}</span>
+                    <div class="print-course-block pt-5 first:pt-0 space-y-2.5">
+                        <div class="print-course-heading flex items-baseline justify-between gap-3 text-xs font-mono text-bordeaux uppercase tracking-wider">
+                            <span class="font-semibold">${escapeHtml(grp.group_label)}</span>
                             <span class="text-walnut">${escapeHtml(wine.appellation || '')} · Añada ${escapeHtml(wine.vintage || '')}</span>
                         </div>
-                        <div class="flex flex-wrap items-baseline justify-between gap-3">
-                            <h4 class="font-serif text-2xl text-espresso">${escapeHtml(dishName)}</h4>
-                            <span class="font-serif text-xl text-bordeaux font-normal">${escapeHtml(wine.name || '')}</span>
+                        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-baseline">
+                            <div class="sm:col-span-7 space-y-1.5">
+                                ${dishesBlock}
+                            </div>
+                            <div class="sm:col-span-5 sm:text-right space-y-0.5">
+                                <span class="font-serif text-xl text-bordeaux font-normal block">${escapeHtml(wine.name || '')}</span>
+                                <span class="text-xs font-mono text-walnut block">${escapeHtml(wine.winery || '')}</span>
+                            </div>
                         </div>
                         <div class="flex flex-wrap justify-between items-baseline gap-2 text-xs font-mono text-walnut">
-                            <span>Bodega: ${escapeHtml(wine.winery || '')}</span>
+                            <span>${grp.dish_names.length > 1 ? "Maridaje compartido de la mesa" : "Maridaje individual del pase"}</span>
                             ${wine.glass_type ? `<span>Copa ${escapeHtml(wine.glass_type)}${wine.serving_temp_c ? ` · ${wine.serving_temp_c.toFixed(0)} °C` : ''}</span>` : ''}
                         </div>
                         <p class="font-serif italic text-sm text-walnut/90">«${escapeHtml(wine.tagline || wine.tasting_notes || '')}»</p>
@@ -3703,17 +4143,20 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
         }
 
         async function addCurrentMenuTrioToCellar() {
-            if (!lastGeneratedMenuPlan || !lastGeneratedMenuPlan.courses) return;
+            if (!lastGeneratedMenuPlan) return;
+            const entries = (lastGeneratedMenuPlan.bottle_groups && lastGeneratedMenuPlan.bottle_groups.length > 0)
+                ? lastGeneratedMenuPlan.bottle_groups
+                : (lastGeneratedMenuPlan.courses || []);
             let added = 0;
-            for (const c of lastGeneratedMenuPlan.courses) {
-                if (c.wine && c.wine.id) {
-                    const ok = await postCellarAddition(c.wine.id, 1, c.wine.price_eur || 0, "Bodega Principal", `Velada: ${lastGeneratedMenuPlan.occasion}`, false);
+            for (const item of entries) {
+                if (item.wine && item.wine.id) {
+                    const ok = await postCellarAddition(item.wine.id, 1, item.wine.price_eur || 0, "Bodega Principal", `Velada: ${lastGeneratedMenuPlan.occasion}`, false);
                     if (ok) added += 1;
                 }
             }
             if (added > 0) {
                 await loadCellar();
-                showToast(`${added} botellas de la velada añadidas a Mi Bodega`, {
+                showToast(`${added} ${added === 1 ? "botella" : "botellas"} de la velada añadidas a Mi Bodega`, {
                     actionLabel: "Ir a Mi Bodega →",
                     onAction: () => switchTab("bodega")
                 });
@@ -3734,32 +4177,123 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
         }
 
         function computeCellarVintageWindow(wine) {
-            if (!wine) return { status: "ready", label: "Listo para disfrutar", badgeClass: "bg-sage/15 text-sage border-sage/30" };
+            if (!wine) return { status: "ready", semaphore: "green", label: "Listo para disfrutar", badgeClass: "bg-sage/15 text-sage border-sage/30" };
             const currentYear = 2026;
             const peakEnd = (wine.vintage || 2020) + (wine.aging_potential_years || 6);
-            if (currentYear >= peakEnd - 1) {
-                return { status: "priority", label: `Consumo prioritario (≤${peakEnd})`, badgeClass: "bg-amber-100 text-amber-900 border-amber-300" };
+            const yearsRemaining = peakEnd - currentYear;
+            if (yearsRemaining <= 2) {
+                return { status: "priority", semaphore: "amber", label: `Consumo prioritario (≤${peakEnd})`, badgeClass: "bg-amber-100 text-amber-900 border-amber-300" };
             }
-            if ((wine.aging_potential_years || 5) >= 12 && currentYear - (wine.vintage || 2020) < 4) {
-                return { status: "aging", label: `Potencial de guarda (${wine.vintage}-${peakEnd})`, badgeClass: "bg-brass/15 text-brass border-brass/30" };
+            if ((wine.aging_potential_years || 5) >= 15) {
+                return { status: "aging", semaphore: "gold", label: `Potencial de guarda (${wine.vintage + 2}-${peakEnd})`, badgeClass: "bg-brass/15 text-brass border-brass/30" };
             }
-            return { status: "ready", label: `En su cumbre hoy (${wine.vintage}-${peakEnd})`, badgeClass: "bg-sage/15 text-sage border-sage/30" };
+            return { status: "ready", semaphore: "green", label: `En su cumbre hoy (${wine.vintage}-${peakEnd})`, badgeClass: "bg-sage/15 text-sage border-sage/30" };
+        }
+
+        function setCellarWindowFilter(windowValue) {
+            const aliasMap = { amber: "priority", gold: "aging", green: "ready" };
+            cellarWindowFilter = aliasMap[windowValue] || windowValue || "all";
+            document.querySelectorAll(".cellar-filter-btn").forEach(b => {
+                const isMatch = b.getAttribute("data-window") === cellarWindowFilter;
+                b.classList.toggle("is-active", isMatch);
+                b.classList.toggle("bg-cream", !isMatch);
+                b.classList.toggle("text-walnut", !isMatch);
+            });
+            document.querySelectorAll("#cellar-alert-quick-pills [data-alert-window]").forEach(b => {
+                const mapped = aliasMap[b.getAttribute("data-alert-window")] || b.getAttribute("data-alert-window");
+                b.classList.toggle("ring-2", mapped === cellarWindowFilter);
+                b.classList.toggle("ring-bordeaux", mapped === cellarWindowFilter);
+            });
+            renderCellar();
         }
 
         async function loadCellar() {
             try {
-                const res = await fetch("/api/v1/cellar");
-                if (!res.ok) return;
-                cellarItems = await res.json();
+                const [resItems, resAnalytics] = await Promise.all([
+                    fetch("/api/v1/cellar"),
+                    fetch("/api/v1/cellar/analytics")
+                ]);
+                if (!resItems.ok) return;
+                cellarItems = await resItems.json();
+                cellarAnalytics = resAnalytics.ok ? await resAnalytics.json() : null;
                 renderCellar();
             } catch (err) {
                 console.warn("No se pudo cargar Mi Bodega:", err);
             }
         }
 
+        function renderDiversificationGroup(title, buckets, translateLabel = false) {
+            if (!buckets || buckets.length === 0) return "";
+            const rows = buckets.slice(0, 4).map(b => {
+                const label = translateLabel ? translateWineType(b.name) : b.name;
+                return `
+                    <div class="space-y-1">
+                        <div class="flex justify-between items-baseline text-[11px] font-mono">
+                            <span class="text-espresso truncate pr-2">${escapeHtml(label)}</span>
+                            <span class="text-walnut tabular-nums shrink-0">${b.bottles} bot. (${b.share_pct.toFixed(0)}%)</span>
+                        </div>
+                        <div class="w-full h-1.5 rounded-full bg-butter overflow-hidden">
+                            <div class="h-full bg-bordeaux rounded-full" style="width: ${Math.min(100, Math.max(4, b.share_pct))}%"></div>
+                        </div>
+                    </div>
+                `;
+            }).join("");
+            return `<div class="space-y-2"><div class="text-[10px] font-mono uppercase tracking-wider text-bordeaux font-semibold">${escapeHtml(title)}</div>${rows}</div>`;
+        }
+
+        function renderCellarAnalyticsInsights(analytics) {
+            const divEl = document.getElementById("cellar-diversification-content");
+            const alertsEl = document.getElementById("cellar-alerts-list");
+            if (!analytics) return;
+
+            if (divEl) {
+                if (analytics.total_bottles === 0) {
+                    divEl.innerHTML = `<p class="text-xs text-walnut">Añade botellas para visualizar el reparto por país, apelación y tipología (incluyendo vermuts).</p>`;
+                } else {
+                    divEl.innerHTML = `
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            ${renderDiversificationGroup("País", analytics.diversification_by_country)}
+                            ${renderDiversificationGroup("Apelación", analytics.diversification_by_appellation)}
+                            ${renderDiversificationGroup("Tipología", analytics.diversification_by_type, true)}
+                        </div>
+                    `;
+                }
+            }
+
+            if (alertsEl) {
+                const alerts = analytics.drinking_window_alerts || [];
+                if (alerts.length === 0) {
+                    alertsEl.innerHTML = `<p class="text-xs text-walnut">Sin alertas activas de descorche.</p>`;
+                } else {
+                    const badgeClasses = {
+                        amber: "bg-amber-100 text-amber-900 border-amber-300",
+                        gold: "bg-brass/15 text-brass border-brass/30",
+                        green: "bg-sage/15 text-sage border-sage/30"
+                    };
+                    alertsEl.innerHTML = alerts.map(a => `
+                        <div class="flex items-center justify-between gap-3 p-2.5 rounded border border-espresso/10 bg-butter/35">
+                            <div class="min-w-0">
+                                <div class="font-serif text-base text-espresso leading-tight truncate">${escapeHtml(a.wine_name)} <span class="text-xs font-mono text-walnut">(${escapeHtml(a.vintage)})</span></div>
+                                <div class="text-[10px] font-mono text-walnut truncate">${escapeHtml(a.window_label)} · ${a.quantity} bot.</div>
+                            </div>
+                            <button type="button" data-alert-filter="${escapeHtml(a.semaphore)}" class="btn-alert-jump shrink-0 text-[10px] font-mono px-2 py-0.5 rounded border ${badgeClasses[a.semaphore] || badgeClasses.green} cursor-pointer">
+                                ${a.years_remaining <= 0 ? "Abrir ya" : `${a.years_remaining}a`}
+                            </button>
+                        </div>
+                    `).join("");
+                    alertsEl.querySelectorAll(".btn-alert-jump").forEach(btn => {
+                        btn.addEventListener("click", () => {
+                            setCellarWindowFilter(btn.getAttribute("data-alert-filter") || "all");
+                        });
+                    });
+                }
+            }
+        }
+
         function updateCellarAnalyticsAndHeader() {
             let totalBottles = 0;
-            let totalValue = 0;
+            let totalCost = 0;
+            let totalMarketValue = 0;
             const regions = new Set();
             const styleCounts = {};
             let readyCount = 0;
@@ -3769,9 +4303,11 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             cellarItems.forEach(item => {
                 const qty = item.quantity || 0;
                 const w = item.wine;
-                const unitPrice = (item.purchase_price_eur && item.purchase_price_eur > 0) ? item.purchase_price_eur : (w ? w.price_eur : 0);
+                const marketUnit = w ? w.price_eur : (item.purchase_price_eur || 0);
+                const acqUnit = (item.purchase_price_eur && item.purchase_price_eur > 0) ? item.purchase_price_eur : marketUnit;
                 totalBottles += qty;
-                totalValue += qty * unitPrice;
+                totalCost += qty * acqUnit;
+                totalMarketValue += qty * marketUnit;
                 if (w) {
                     regions.add(w.appellation);
                     const tLabel = translateWineType(w.wine_type);
@@ -3783,22 +4319,39 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                 else readyCount += qty;
             });
 
+            if (cellarAnalytics) {
+                totalBottles = cellarAnalytics.total_bottles;
+                totalCost = cellarAnalytics.total_acquisition_cost_eur;
+                totalMarketValue = cellarAnalytics.total_market_value_eur;
+            }
+            const gainEur = cellarAnalytics ? cellarAnalytics.unrealized_gain_eur : (totalMarketValue - totalCost);
+            const gainPct = cellarAnalytics ? cellarAnalytics.unrealized_gain_pct : (totalCost > 0 ? (gainEur / totalCost) * 100 : 0);
+
             // Header KPIs & Tab Badge
             document.getElementById("kpi-cellar-bottles").textContent = String(totalBottles);
-            document.getElementById("kpi-cellar-value").textContent = `${totalValue.toFixed(0)} €`;
+            document.getElementById("kpi-cellar-value").textContent = `${totalMarketValue.toFixed(0)} €`;
             document.getElementById("tab-badge-bodega").textContent = String(totalBottles);
 
             // Bodega Tab KPIs
             document.getElementById("cellar-kpi-bottles").textContent = String(totalBottles);
             document.getElementById("cellar-kpi-refs").textContent = `${cellarItems.length} etiquetas distintas`;
-            document.getElementById("cellar-kpi-valuation").textContent = `${totalValue.toFixed(2)} €`;
-            const avgPrice = totalBottles > 0 ? totalValue / totalBottles : 0;
-            document.getElementById("cellar-kpi-avg-price").textContent = `Media: ${avgPrice.toFixed(2)} € / bot.`;
-            document.getElementById("cellar-kpi-regions").textContent = String(regions.size);
+            document.getElementById("cellar-kpi-valuation").textContent = `${totalMarketValue.toFixed(2)} €`;
+            const avgPrice = totalBottles > 0 ? totalMarketValue / totalBottles : 0;
+            document.getElementById("cellar-kpi-avg-price").textContent = `Coste: ${totalCost.toFixed(2)} € · Media: ${avgPrice.toFixed(2)} €`;
+            const gainEl = document.getElementById("cellar-kpi-gain");
+            if (gainEl) {
+                const sign = gainEur >= 0 ? "+" : "";
+                gainEl.textContent = `${sign}${gainEur.toFixed(2)} € (${sign}${gainPct.toFixed(1)}%)`;
+                gainEl.className = `text-[11px] font-mono tabular-nums ${gainEur >= 0 ? "text-sage" : "text-bordeaux"}`;
+            }
+            document.getElementById("cellar-kpi-regions").textContent = String(
+                cellarAnalytics ? (cellarAnalytics.diversification_by_appellation || []).length : regions.size
+            );
             const breakdownText = Object.entries(styleCounts).map(([k, v]) => `${k}: ${v}`).join(" · ");
             document.getElementById("cellar-style-breakdown").textContent = breakdownText || "Sin estilos registrados";
             document.getElementById("cellar-kpi-peak").textContent = `${readyCount} listas`;
             document.getElementById("cellar-kpi-peak-detail").textContent = `${priorityCount} prioritarias · ${agingCount} en guarda`;
+            renderCellarAnalyticsInsights(cellarAnalytics);
         }
 
         function renderCellar() {
@@ -3989,6 +4542,131 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                 showToast(quantity > 1 ? "Registro retirado de Mi Bodega" : "1 botella descorchada de Mi Bodega", { variant: "warning" });
             } catch (err) {
                 console.error("Error updating cellar:", err);
+            }
+        }
+
+        /* --- Alta Manual de Vinos en el Catálogo Global --- */
+
+        function populateKnownWineriesDatalist() {
+            const wineriesEl = document.getElementById("known-wineries-datalist");
+            const appEl = document.getElementById("known-appellations-datalist");
+            if (wineriesEl) {
+                const wineries = [...new Set(allWines.map(w => w.winery).filter(Boolean))].sort();
+                wineriesEl.innerHTML = wineries.map(w => `<option value="${escapeHtml(w)}"></option>`).join("");
+            }
+            if (appEl) {
+                const apps = [...new Set(allRegions.map(r => r.appellation).filter(Boolean))].sort();
+                appEl.innerHTML = apps.map(a => `<option value="${escapeHtml(a)}"></option>`).join("");
+            }
+        }
+
+        function updateNewWineWineryHint() {
+            const wineryVal = (document.getElementById("new-wine-winery")?.value || "").trim().toLowerCase();
+            const hintEl = document.getElementById("new-wine-winery-hint");
+            if (!hintEl) return;
+            const match = wineryVal ? allWines.find(w => (w.winery || "").trim().toLowerCase() === wineryVal) : null;
+            if (match) {
+                hintEl.textContent = `Bodega reconocida (${match.appellation}, ${match.country}): se heredará su terroir automáticamente.`;
+                hintEl.className = "text-[11px] font-mono text-sage font-medium";
+            } else {
+                hintEl.textContent = "Si la bodega es nueva en el catálogo, indica al menos la Denominación / D.O. o el País.";
+                hintEl.className = "text-[11px] font-mono text-walnut/90";
+            }
+        }
+
+        function openAddWineModal() {
+            const modal = document.getElementById("add-wine-modal");
+            const errEl = document.getElementById("add-wine-error");
+            if (errEl) errEl.classList.add("hidden");
+            populateKnownWineriesDatalist();
+            updateNewWineWineryHint();
+            if (modal) {
+                modal.classList.remove("hidden");
+                setTimeout(() => document.getElementById("new-wine-name")?.focus(), 40);
+            }
+        }
+
+        function closeAddWineModal() {
+            const modal = document.getElementById("add-wine-modal");
+            if (modal) modal.classList.add("hidden");
+        }
+
+        async function handleCreateWineSubmit() {
+            const errEl = document.getElementById("add-wine-error");
+            const submitBtn = document.getElementById("btn-submit-add-wine");
+            if (errEl) errEl.classList.add("hidden");
+
+            const name = (document.getElementById("new-wine-name")?.value || "").trim();
+            const vintage = parseInt(document.getElementById("new-wine-vintage")?.value || "2020", 10);
+            const winery = (document.getElementById("new-wine-winery")?.value || "").trim();
+            const appellation = (document.getElementById("new-wine-appellation")?.value || "").trim() || null;
+            const country = (document.getElementById("new-wine-country")?.value || "").trim() || null;
+            const wineType = (document.getElementById("new-wine-type")?.value || "").trim() || null;
+            const rawPrice = document.getElementById("new-wine-price")?.value;
+            const priceEur = rawPrice ? parseFloat(rawPrice) : null;
+            const tagline = (document.getElementById("new-wine-tagline")?.value || "").trim() || null;
+            const tastingNotes = (document.getElementById("new-wine-notes")?.value || "").trim() || null;
+
+            if (!name || !winery) return;
+            if (submitBtn) submitBtn.disabled = true;
+
+            try {
+                const res = await fetch("/api/v1/wines", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        name,
+                        vintage,
+                        winery,
+                        appellation,
+                        country,
+                        wine_type: wineType,
+                        price_eur: priceEur,
+                        tagline,
+                        tasting_notes: tastingNotes
+                    })
+                });
+                const body = await res.json();
+                if (!res.ok) {
+                    if (errEl) {
+                        errEl.textContent = body.detail || "No se pudo registrar el vino. Verifica D.O. o país.";
+                        errEl.classList.remove("hidden");
+                    }
+                    return;
+                }
+
+                const [resWines, resRegions] = await Promise.all([
+                    fetch("/api/v1/wines?limit=500"),
+                    fetch("/api/v1/regions")
+                ]);
+                if (resWines.ok) allWines = await resWines.json();
+                if (resRegions.ok) allRegions = await resRegions.json();
+
+                highlightedCatalogWineId = body.id;
+                updateCatalogGlobalKpis();
+                populateCatalogFilters();
+                renderWineCatalog();
+                populateCellarWineSelect();
+                populateKnownWineriesDatalist();
+                await Promise.all([
+                    fetchRecommendation(),
+                    generateMenuPlan(),
+                    loadAtlasLayer(activeAtlasLayer)
+                ]);
+
+                document.getElementById("add-wine-form")?.reset();
+                const vInput = document.getElementById("new-wine-vintage");
+                if (vInput) vInput.value = "2020";
+                closeAddWineModal();
+                showToast(`${body.name} (${body.vintage}) añadido al catálogo y analizado en 5D`);
+            } catch (err) {
+                console.error("Error creating wine:", err);
+                if (errEl) {
+                    errEl.textContent = "Error de conexión al registrar el nuevo vino.";
+                    errEl.classList.remove("hidden");
+                }
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
             }
         }
 

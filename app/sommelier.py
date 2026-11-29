@@ -12,10 +12,13 @@ from app.catalog import CLIMATE_MAP as CLIMATE_MAP
 from app.catalog import CURATED_DISHES as CURATED_DISHES
 from app.catalog import CURATED_WINES as CURATED_WINES
 from app.catalog import DO_METADATA as DO_METADATA
+from app.cellar_analytics import compute_cellar_analytics
 from app.database import Base
+from app.enology_analyzer import analyze_new_wine
 from app.gastronomy_bridge import GastronomyPostgresBridge
 from app.models import CellarItemModel, DishModel, WineModel
 from app.schemas import (
+    CellarAnalyticsResponse,
     CellarCreateRequest,
     CellarItem,
     Dish,
@@ -28,6 +31,7 @@ from app.schemas import (
     PairingRecommendation,
     RegionSummary,
     SensoryRadar,
+    WineCreateRequest,
     WineProfile,
     WineType,
 )
@@ -237,6 +241,45 @@ class SommelierEngine:
             self._gastronomy_bridge.attach_recipe_link(dish, links) for dish in dishes
         ]
 
+    @staticmethod
+    def _filter_dishes_in_memory(
+        dishes: list[Dish], category: str | None, q: str | None
+    ) -> list[Dish]:
+        """Filter Dish schemas in memory by category and search query."""
+        query = q.lower().strip() if q else None
+        return [
+            dish
+            for dish in dishes
+            if (not category or category.lower() in dish.category.lower())
+            and (
+                not query
+                or query in dish.name.lower()
+                or query in dish.description.lower()
+            )
+        ]
+
+    def _is_bridge_active(self) -> bool:
+        """Return True when the shared gastronomy bridge is configured."""
+        return self._gastronomy_bridge is not None and self._gastronomy_bridge.enabled
+
+    def _merge_synced_dishes(self, base_dishes: list[Dish]) -> list[Dish]:
+        """Merge linked base dishes with newly projected Mise en Place recipes."""
+        enriched = self._enrich_dishes_with_recipes(base_dishes)
+        if not self._is_bridge_active() or self._gastronomy_bridge is None:
+            return enriched
+        synced = self._gastronomy_bridge.fetch_synced_dishes()
+        if not synced:
+            return enriched
+
+        seen_ids = {d.id for d in enriched}
+        linked_slugs = {d.recipe_slug for d in enriched if d.recipe_slug}
+        extras = [
+            d
+            for d in synced
+            if d.id not in seen_ids and d.recipe_slug not in linked_slugs
+        ]
+        return [*enriched, *extras]
+
     def get_wines(
         self,
         appellation: str | None = None,
@@ -244,7 +287,7 @@ class SommelierEngine:
         wine_type: WineType | None = None,
         max_price: float | None = None,
         q: str | None = None,
-        limit: int = 250,
+        limit: int = 500,
         offset: int = 0,
     ) -> list[WineProfile]:
         """Filter and paginate wines by country, appellation, type, budget, search."""
@@ -351,29 +394,29 @@ class SommelierEngine:
         offset: int = 0,
     ) -> list[Dish]:
         """Return cataloged dishes with optional category filtering and search."""
-        if self._session_factory is not None:
-            return self._enrich_dishes_with_recipes(
-                self._get_dishes_db(
-                    self._session_factory,
-                    category=category,
-                    q=q,
-                    limit=limit,
-                    offset=offset,
-                )
+        bridge_active = (
+            self._gastronomy_bridge is not None and self._gastronomy_bridge.enabled
+        )
+        if self._session_factory is not None and not bridge_active:
+            return self._get_dishes_db(
+                self._session_factory,
+                category=category,
+                q=q,
+                limit=limit,
+                offset=offset,
             )
 
-        query = q.lower().strip() if q else None
-        results = [
-            dish
-            for dish in self._dishes
-            if (not category or category.lower() in dish.category.lower())
-            and (
-                not query
-                or query in dish.name.lower()
-                or query in dish.description.lower()
+        if self._session_factory is not None:
+            all_base = self._get_dishes_db(
+                self._session_factory, category=None, q=None, limit=1000, offset=0
             )
-        ]
-        return self._enrich_dishes_with_recipes(results[offset : offset + limit])
+            merged = self._merge_synced_dishes(all_base)
+            filtered = self._filter_dishes_in_memory(merged, category=category, q=q)
+            return filtered[offset : offset + limit]
+
+        merged = self._merge_synced_dishes(self._dishes)
+        filtered = self._filter_dishes_in_memory(merged, category=category, q=q)
+        return filtered[offset : offset + limit]
 
     def _get_dishes_db(
         self,
@@ -418,9 +461,13 @@ class SommelierEngine:
                 dish = row.to_schema() if row else None
         else:
             dish = self._dish_index.get(dish_id)
-        if dish is None:
-            return None
-        return self._enrich_dishes_with_recipes([dish])[0]
+        if dish is not None:
+            return self._enrich_dishes_with_recipes([dish])[0]
+        if self._gastronomy_bridge is not None and self._gastronomy_bridge.enabled:
+            for synced in self._gastronomy_bridge.fetch_synced_dishes():
+                if synced.id == dish_id or synced.recipe_slug == dish_id:
+                    return synced
+        return None
 
     @staticmethod
     def _build_region_summary(app_name: str, count: int) -> RegionSummary:
@@ -471,7 +518,7 @@ class SommelierEngine:
     ) -> GeoJsonFeatureCollection:
         """Return GeoJSON FeatureCollection of European wine regions and wineries."""
         features: list[GeoJsonFeature] = []
-        wines = self.get_wines(country=country, limit=500)
+        wines = self.get_wines(country=country, limit=1000)
 
         if layer in ("wineries", "all"):
             for wine in wines:
@@ -619,6 +666,60 @@ class SommelierEngine:
             f"{service_lesson}"
         )
 
+    def _resolve_pairing_candidates(
+        self, request: DishPairingRequest
+    ) -> tuple[list[WineProfile], str | None]:
+        """Fetch pairing candidates honoring country & style with controlled fallback."""
+        candidates = self.get_wines(
+            country=request.preferred_country,
+            wine_type=request.preferred_type,
+            max_price=request.max_budget_eur,
+            limit=500,
+        )
+        if candidates:
+            return candidates, None
+
+        if request.preferred_country and request.preferred_type is not None:
+            country_only = self.get_wines(
+                country=request.preferred_country,
+                max_price=request.max_budget_eur,
+                limit=500,
+            )
+            if country_only:
+                return (
+                    country_only,
+                    f"No había referencias de ese estilo en {request.preferred_country} "
+                    "dentro del presupuesto; ampliamos a todos los estilos del país.",
+                )
+
+            type_only = self.get_wines(
+                wine_type=request.preferred_type,
+                max_price=request.max_budget_eur,
+                limit=500,
+            )
+            if type_only:
+                return (
+                    type_only,
+                    f"No había referencias de {request.preferred_country} en ese "
+                    "presupuesto; mostramos el mejor maridaje europeo equivalente.",
+                )
+
+        if request.preferred_country is not None or request.preferred_type is not None:
+            full_budget = self.get_wines(max_price=request.max_budget_eur, limit=500)
+            if full_budget:
+                scope = (
+                    f"en {request.preferred_country}"
+                    if request.preferred_country
+                    else "del estilo solicitado"
+                )
+                return (
+                    full_budget,
+                    f"No había referencias {scope} en este presupuesto; "
+                    "seleccionamos la mejor armonía europea disponible.",
+                )
+
+        return [], None
+
     def recommend_pairing(self, request: DishPairingRequest) -> PairingRecommendation:
         """Calculate sensory compatibility and return top-ranked pairings."""
         dish = self.get_dish_by_id(request.dish_id)
@@ -627,18 +728,7 @@ class SommelierEngine:
                 f"Dish '{request.dish_id}' not found in gastronomic catalog."
             )
 
-        candidate_wines = self.get_wines(
-            wine_type=request.preferred_type,
-            max_price=request.max_budget_eur,
-            limit=500,
-        )
-
-        if not candidate_wines and request.preferred_type is not None:
-            candidate_wines = self.get_wines(
-                max_price=request.max_budget_eur,
-                limit=500,
-            )
-
+        candidate_wines, fallback_note = self._resolve_pairing_candidates(request)
         if not candidate_wines:
             raise ValueError(
                 f"No wines found in cellar catalog within the budget of "
@@ -659,6 +749,8 @@ class SommelierEngine:
             wine=best_wine,
             score=best_score,
         )
+        if fallback_note:
+            explanation = f"{explanation} Nota del sumiller: {fallback_note}"
 
         return PairingRecommendation(
             dish_name=dish.name,
@@ -667,8 +759,34 @@ class SommelierEngine:
             alternative_wines=alternatives,
             target_sensory=dish.target_sensory,
             sommelier_explanation=explanation,
+            fallback_note=fallback_note,
             dish_recipe_slug=dish.recipe_slug,
             dish_recipe_url=dish.recipe_url,
+        )
+
+    def create_wine(self, payload: WineCreateRequest) -> WineProfile:
+        """Analyze, persist, and publish a manually entered wine to the catalog."""
+        existing = self.get_wines(limit=1000)
+        new_wine = analyze_new_wine(payload, existing)
+
+        if self._session_factory is not None:
+            with self._session_factory() as session:
+                session.add(WineModel.from_schema(new_wine))
+                session.commit()
+
+        self._wines.append(new_wine)
+        self._wine_index[new_wine.id] = new_wine
+        if self._gastronomy_bridge is not None and self._gastronomy_bridge.enabled:
+            self._gastronomy_bridge.sync_catalog([new_wine], [])
+        return new_wine
+
+    def get_cellar_analytics(
+        self, user_id: str = "sommelier", current_year: int = 2026
+    ) -> CellarAnalyticsResponse:
+        """Compute cellar valuation, diversification, and drinking-window alerts."""
+        items = self.get_cellar(user_id=user_id)
+        return compute_cellar_analytics(
+            items, user_id=user_id, current_year=current_year
         )
 
     def plan_evening_menu(self, request: EveningMenuRequest) -> EveningMenuPlan:
