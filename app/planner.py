@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from app.schemas import (
     CourseInput,
     Dish,
+    EveningBottleGroup,
     EveningCoursePairing,
     EveningMenuPlan,
     EveningMenuRequest,
+    SensoryRadar,
     WineProfile,
     WineType,
 )
@@ -30,6 +33,18 @@ _ORDINAL_LABELS: tuple[str, ...] = (
 _CLOSING_COURSE_TYPES: frozenset[str] = frozenset({"postre", "quesos", "cierre"})
 
 _BeamState = tuple[float, float, frozenset[str], list[tuple[WineProfile, float]]]
+
+
+@dataclass(frozen=True)
+class _ResolvedGroup:
+    """Internal grouped-course structure for bottle optimization."""
+
+    group_id: str
+    group_label: str
+    course_indices: list[int]
+    course_items: list[tuple[CourseInput, Dish]]
+    blended_sensory: SensoryRadar
+    is_closing: bool
 
 
 def compute_fridge_tip(wine: WineProfile) -> str:
@@ -108,51 +123,94 @@ def compute_vintage_status(
     )
 
 
+_AMBIENCE_TIPS: tuple[tuple[tuple[str, ...], str], ...] = (
+    (
+        ("romántica", "romantica"),
+        (
+            "Luz tenue cálida, música acústica suave a volumen bajo y copas "
+            "preparadas por comensal para disfrutar la evolución sin mezclar aromas."
+        ),
+    ),
+    (
+        ("barbacoa", "amigos"),
+        (
+            "Ambiente distendido al aire libre, cubitera amplia con hielo para "
+            "los blancos y servicio dinámico con copas amplias para los tintos."
+        ),
+    ),
+    (
+        ("familiar", "domingo"),
+        (
+            "Mesa amplia con mantel de lino, decantador listo para el tinto "
+            "principal y servicio pausado al compás de cada plato."
+        ),
+    ),
+    (
+        ("tapas", "tardeo"),
+        (
+            "Pizarra con los pintxos, copas tulipa y vasos bajos a mano, y ritmo "
+            "ágil para maridar cada bocado en su punto óptimo."
+        ),
+    ),
+)
+
+
 def compute_ambience_tip(occasion: str) -> str:
     """Suggest table atmosphere and glassware setup tailored to the occasion."""
     low = occasion.lower()
-    if "romántica" in low or "romantica" in low:
-        return (
-            "Luz tenue cálida, música acústica suave a volumen bajo y copas "
-            "preparadas por comensal para disfrutar la evolución sin mezclar aromas."
-        )
-    if "barbacoa" in low or "amigos" in low:
-        return (
-            "Ambiente distendido al aire libre, cubitera amplia con hielo para "
-            "los blancos y servicio dinámico con copas amplias para los tintos."
-        )
-    if "familiar" in low or "domingo" in low:
-        return (
-            "Mesa amplia con mantel de lino, decantador listo para el tinto "
-            "principal y servicio pausado al compás de cada plato."
-        )
-    if "tapas" in low or "tardeo" in low:
-        return (
-            "Pizarra con los pintxos, copas tulipa y vasos bajos a mano, y ritmo "
-            "ágil para maridar cada bocado en su punto óptimo."
-        )
+    for keywords, tip in _AMBIENCE_TIPS:
+        if any(kw in low for kw in keywords):
+            return tip
     return (
         "Ambiente relajado, copas adecuadas a cada estilo y temperatura de "
         "servicio cuidada para disfrutar cada maridaje."
     )
 
 
-def build_progression_summary(wines: list[WineProfile], valid: bool) -> str:
-    """Generate concise editorial narrative of a 3-to-7 wine sensory trajectory."""
-    n = len(wines)
+def blend_sensory_profiles(dishes: list[Dish]) -> SensoryRadar:
+    """Compute the mean 5D sensory target across one or more grouped dishes."""
+    count = float(len(dishes))
+    return SensoryRadar(
+        body=round(sum(d.target_sensory.body for d in dishes) / count, 2),
+        acidity=round(sum(d.target_sensory.acidity for d in dishes) / count, 2),
+        tannins=round(sum(d.target_sensory.tannins for d in dishes) / count, 2),
+        fruit=round(sum(d.target_sensory.fruit for d in dishes) / count, 2),
+        oak=round(sum(d.target_sensory.oak for d in dishes) / count, 2),
+    )
+
+
+def build_progression_summary(
+    wines: list[WineProfile], valid: bool, total_courses: int | None = None
+) -> str:
+    """Generate concise editorial narrative of a 1-to-7 bottle sensory trajectory."""
+    n_bottles = len(wines)
+    n_courses = total_courses or n_bottles
+    if n_bottles == 1:
+        sole = wines[0]
+        return (
+            f"Velada armonizada con 1 botella versátil ({sole.name}, "
+            f"{sole.appellation}) seleccionada para acompañar los {n_courses} "
+            "pases de forma continua."
+        )
+
     first = wines[0]
     last = wines[-1]
+    stage_note = (
+        f"{n_courses} pases en {n_bottles} botellas"
+        if n_courses != n_bottles
+        else f"{n_courses} pases"
+    )
     if valid:
-        mid = wines[n // 2]
+        mid = wines[n_bottles // 2]
         return (
-            f"Progresión armónica en {n} pases: iniciamos con la frescura ágil de "
+            f"Progresión armónica en {stage_note}: iniciamos con la frescura ágil de "
             f"{first.name} ({first.appellation}), crecemos hacia la estructura de "
             f"{mid.name} ({mid.appellation}), y culminamos con la riqueza envolvente "
             f"de {last.name} ({last.appellation})."
         )
     names = ", ".join(w.name for w in wines[:-1])
     return (
-        f"Progresión audaz de contrastes en {n} pases entre {names} y {last.name}, "
+        f"Progresión audaz de contrastes en {stage_note} entre {names} y {last.name}, "
         "con alternancia de sensaciones diseñada para realzar cada plato."
     )
 
@@ -172,33 +230,74 @@ def validate_course_dishes(
     return resolved
 
 
+def _build_group_label(
+    custom_label: str | None,
+    indices: list[int],
+    items: list[tuple[CourseInput, Dish]],
+) -> str:
+    """Build display label for a single-course or multi-course bottle group."""
+    if custom_label:
+        return custom_label
+    if len(indices) == 1:
+        idx = indices[0]
+        ordinal = (
+            _ORDINAL_LABELS[idx] if idx < len(_ORDINAL_LABELS) else f"Pase {idx + 1}"
+        )
+        return f"{ordinal} · {items[0][0].course_type}"
+    nums_str = ", ".join(str(i + 1) for i in indices)
+    return f"Vino Compartido · Pases {nums_str}"
+
+
+def _resolve_bottle_groups(
+    request: EveningMenuRequest,
+    course_dishes: list[tuple[CourseInput, Dish]],
+) -> list[_ResolvedGroup]:
+    """Assemble ordered bottle groups with blended 5D sensory targets."""
+    resolved_groups: list[_ResolvedGroup] = []
+    for g_idx, (custom_label, indices) in enumerate(request.resolved_groups()):
+        items = [course_dishes[i] for i in indices]
+        dishes = [dish for _, dish in items]
+        last_type = items[-1][0].course_type.strip().lower()
+        resolved_groups.append(
+            _ResolvedGroup(
+                group_id=f"group-{g_idx + 1}",
+                group_label=_build_group_label(custom_label, indices, items),
+                course_indices=indices,
+                course_items=items,
+                blended_sensory=blend_sensory_profiles(dishes),
+                is_closing=last_type in _CLOSING_COURSE_TYPES,
+            )
+        )
+    return resolved_groups
+
+
 def check_budget_viability(
-    wines: list[WineProfile], total_budget_eur: float, course_count: int
+    wines: list[WineProfile], total_budget_eur: float, bottle_count: int
 ) -> None:
     """Ensure catalog has enough wines and budget covers the cheapest N bottles."""
-    if len(wines) < course_count:
+    if len(wines) < bottle_count:
         raise ValueError(
-            f"Not enough wines in catalog to plan a {course_count}-course menu."
+            f"Not enough wines in catalog to plan a {bottle_count}-bottle menu."
         )
-    cheapest = sorted(wines, key=lambda w: w.price_eur)[:course_count]
+    cheapest = sorted(wines, key=lambda w: w.price_eur)[:bottle_count]
     min_budget = sum(w.price_eur for w in cheapest)
     if total_budget_eur < min_budget:
         raise ValueError(
             f"Total budget of {total_budget_eur:.2f} EUR is insufficient for a "
-            f"{course_count}-bottle evening menu plan."
+            f"{bottle_count}-bottle evening menu plan."
         )
 
 
-def get_course_candidates(
+def get_target_candidates(
     all_wines: list[WineProfile],
-    dish: Dish,
+    target_sensory: SensoryRadar,
     engine: SommelierEngine,
     max_bottle_price: float,
 ) -> list[tuple[float, WineProfile]]:
-    """Return top sensory-matched and economical wine candidates for a dish."""
+    """Return top sensory-matched and economical wine candidates for a profile."""
     affordable = [w for w in all_wines if w.price_eur <= max_bottle_price]
     scored = [
-        (engine.compute_compatibility_score(dish.target_sensory, w.sensory), w)
+        (engine.compute_compatibility_score(target_sensory, w.sensory), w)
         for w in affordable
     ]
     scored.sort(key=lambda item: item[0], reverse=True)
@@ -211,10 +310,20 @@ def get_course_candidates(
 
 
 def _compute_suffix_min_costs(
-    sorted_prices: list[float], course_count: int
+    sorted_prices: list[float], bottle_count: int
 ) -> list[float]:
-    """Precompute minimum remaining cost after each course index."""
-    return [sum(sorted_prices[: course_count - 1 - i]) for i in range(course_count)]
+    """Precompute minimum remaining cost after each bottle group index."""
+    return [sum(sorted_prices[: bottle_count - 1 - i]) for i in range(bottle_count)]
+
+
+def _progression_bonus(
+    chosen: list[tuple[WineProfile, float]], wine: WineProfile, is_closing: bool
+) -> float:
+    """Reward light-to-full body progression on non-closing stages."""
+    if not chosen or is_closing:
+        return 0.0
+    prev_body = chosen[-1][0].sensory.body
+    return 3.0 if prev_body <= wine.sensory.body + 0.5 else 0.0
 
 
 def _expand_beam_step(
@@ -225,23 +334,16 @@ def _expand_beam_step(
     is_closing: bool,
     beam_width: int = 60,
 ) -> list[_BeamState]:
-    """Advance deterministic beam search by one course while honoring budget."""
+    """Advance deterministic beam search by one bottle while honoring budget."""
     next_states: list[_BeamState] = []
     for total_score, total_cost, used_ids, chosen in beam:
-        prev_body = chosen[-1][0].sensory.body if chosen else None
         for cand_score, wine in candidates:
             if wine.id in used_ids:
                 continue
             new_cost = total_cost + wine.price_eur
             if new_cost + remaining_min > budget + 1e-6:
                 continue
-            bonus = (
-                3.0
-                if prev_body is not None
-                and not is_closing
-                and prev_body <= wine.sensory.body + 0.5
-                else 0.0
-            )
+            bonus = _progression_bonus(chosen, wine, is_closing)
             next_states.append(
                 (
                     total_score + cand_score + bonus,
@@ -256,7 +358,7 @@ def _expand_beam_step(
 
 def _greedy_budget_fallback(
     all_wines: list[WineProfile],
-    courses: list[tuple[CourseInput, Dish]],
+    groups: list[_ResolvedGroup],
     engine: SommelierEngine,
     budget: float,
 ) -> list[tuple[WineProfile, float]]:
@@ -265,8 +367,8 @@ def _greedy_budget_fallback(
     chosen: list[tuple[WineProfile, float]] = []
     used: set[str] = set()
     spent = 0.0
-    for idx, (_, dish) in enumerate(courses):
-        remaining = len(courses) - 1 - idx
+    for idx, grp in enumerate(groups):
+        remaining = len(groups) - 1 - idx
         avail = [w for w in sorted_cheapest if w.id not in used]
         reserve = sum(w.price_eur for w in avail[:remaining])
         max_price = budget - spent - reserve
@@ -274,16 +376,16 @@ def _greedy_budget_fallback(
         if not valid:
             raise ValueError(
                 f"Total budget of {budget:.2f} EUR is insufficient for a "
-                f"{len(courses)}-bottle evening menu plan."
+                f"{len(groups)}-bottle evening menu plan."
             )
         best_wine = max(
             valid,
             key=lambda w: engine.compute_compatibility_score(
-                dish.target_sensory, w.sensory
+                grp.blended_sensory, w.sensory
             ),
         )
         score = engine.compute_compatibility_score(
-            dish.target_sensory, best_wine.sensory
+            grp.blended_sensory, best_wine.sensory
         )
         chosen.append((best_wine, score))
         used.add(best_wine.id)
@@ -291,34 +393,35 @@ def _greedy_budget_fallback(
     return chosen
 
 
-def select_menu_wines(
+def select_group_wines(
     engine: SommelierEngine,
-    courses: list[tuple[CourseInput, Dish]],
+    groups: list[_ResolvedGroup],
     budget: float,
 ) -> list[tuple[WineProfile, float]]:
-    """Select N distinct wines maximizing pairing score and progression."""
+    """Select M distinct wines (one per bottle group) maximizing pairing & flow."""
     all_wines = engine.get_wines(limit=500)
-    n = len(courses)
-    check_budget_viability(all_wines, budget, n)
+    m = len(groups)
+    check_budget_viability(all_wines, budget, m)
 
     sorted_prices = sorted(w.price_eur for w in all_wines)
-    min_others = sum(sorted_prices[: n - 1])
+    min_others = sum(sorted_prices[: m - 1])
     max_single = budget - min_others
-    suffix_min = _compute_suffix_min_costs(sorted_prices, n)
+    suffix_min = _compute_suffix_min_costs(sorted_prices, m)
 
     beam: list[_BeamState] = [(0.0, 0.0, frozenset(), [])]
-    for idx, (course_input, dish) in enumerate(courses):
-        candidates = get_course_candidates(all_wines, dish, engine, max_single)
-        is_closing = course_input.course_type.strip().lower() in _CLOSING_COURSE_TYPES
+    for idx, grp in enumerate(groups):
+        candidates = get_target_candidates(
+            all_wines, grp.blended_sensory, engine, max_single
+        )
         beam = _expand_beam_step(
             beam=beam,
             candidates=candidates,
             budget=budget,
             remaining_min=suffix_min[idx],
-            is_closing=is_closing,
+            is_closing=grp.is_closing,
         )
         if not beam:
-            return _greedy_budget_fallback(all_wines, courses, engine, budget)
+            return _greedy_budget_fallback(all_wines, groups, engine, budget)
 
     return beam[0][3]
 
@@ -329,21 +432,38 @@ def _build_course_sommelier_note(
     course_type: str,
     dish: Dish,
     wine: WineProfile,
+    shared_count: int = 1,
 ) -> str:
     """Generate a tailored sommelier note for a course position and style."""
+    shared_prefix = (
+        f"[Vino común para {shared_count} pases] " if shared_count > 1 else ""
+    )
     if idx == 0:
         return (
-            f"Apertura ({course_type}) con {wine.name}: frescura y vivacidad "
-            f"ideales para abrir boca con {dish.name}."
+            f"{shared_prefix}Apertura ({course_type}) con {wine.name}: frescura y "
+            f"vivacidad ideales para abrir boca con {dish.name}."
         )
     if idx == total - 1:
         return (
-            f"Broche final ({course_type}) con {wine.name}: riqueza aromática, "
-            f"fruta o burbuja envolvente para culminar el menú junto a {dish.name}."
+            f"{shared_prefix}Broche final ({course_type}) con {wine.name}: riqueza "
+            f"aromática y equilibrio para culminar el menú junto a {dish.name}."
         )
     return (
-        f"Pase de {course_type} con {wine.name}: equilibrio de cuerpo y matices "
-        f"aromáticos diseñado para armonizar con {dish.name}."
+        f"{shared_prefix}Pase de {course_type} con {wine.name}: equilibrio de cuerpo "
+        f"y matices aromáticos diseñado para armonizar con {dish.name}."
+    )
+
+
+def _build_group_sommelier_note(grp: _ResolvedGroup, wine: WineProfile) -> str:
+    """Generate bottle-group level rationale covering all accompanied dishes."""
+    dish_list = " + ".join(dish.name for _, dish in grp.course_items)
+    if len(grp.course_items) == 1:
+        return (
+            f"Botella dedicada para {dish_list} con {wine.name} ({wine.appellation})."
+        )
+    return (
+        f"Vino puente optimizado para acompañar conjuntamente {dish_list} "
+        f"con {wine.name} ({wine.appellation})."
     )
 
 
@@ -355,6 +475,9 @@ def build_evening_course_pairing(
     wine: WineProfile,
     score: float,
     sommelier_note: str,
+    group_id: str = "",
+    group_label: str = "",
+    shared_with_courses: list[int] | None = None,
 ) -> EveningCoursePairing:
     """Assemble a single course pairing schema with temperature and opening tips."""
     sem, label = compute_vintage_status(wine)
@@ -370,59 +493,125 @@ def build_evening_course_pairing(
         vintage_semaphore=sem,
         vintage_status_label=label,
         sommelier_note=sommelier_note,
+        group_id=group_id,
+        group_label=group_label,
+        shared_with_courses=shared_with_courses or [course_number],
     )
 
 
-def build_evening_menu_plan(
-    engine: SommelierEngine, request: EveningMenuRequest
-) -> EveningMenuPlan:
-    """Design a flexible 3-to-7 course evening wine progression within a budget."""
-    course_dishes = validate_course_dishes(engine, request)
-    selected = select_menu_wines(engine, course_dishes, request.total_budget_eur)
-    total_courses = len(course_dishes)
+def _assemble_courses_and_groups(
+    engine: SommelierEngine,
+    groups: list[_ResolvedGroup],
+    selected_wines: list[tuple[WineProfile, float]],
+    total_courses: int,
+) -> tuple[list[EveningCoursePairing], list[EveningBottleGroup]]:
+    """Expand group wine selections into course pairings and bottle group cards."""
+    by_course_idx: dict[int, EveningCoursePairing] = {}
+    bottle_groups: list[EveningBottleGroup] = []
 
-    pairings: list[EveningCoursePairing] = []
-    for idx, ((course_in, dish), (wine, score)) in enumerate(
-        zip(course_dishes, selected, strict=True)
-    ):
-        ordinal = (
-            _ORDINAL_LABELS[idx] if idx < len(_ORDINAL_LABELS) else f"Pase {idx + 1}"
-        )
-        title = f"{ordinal} · {course_in.course_type}"
-        note = _build_course_sommelier_note(
-            idx=idx,
-            total=total_courses,
-            course_type=course_in.course_type,
-            dish=dish,
-            wine=wine,
-        )
-        pairings.append(
-            build_evening_course_pairing(
+    for grp, (wine, group_score) in zip(groups, selected_wines, strict=True):
+        course_nums = [i + 1 for i in grp.course_indices]
+        course_titles: list[str] = []
+        dish_names: list[str] = []
+
+        for idx, (course_in, dish) in zip(
+            grp.course_indices, grp.course_items, strict=True
+        ):
+            ordinal = (
+                _ORDINAL_LABELS[idx]
+                if idx < len(_ORDINAL_LABELS)
+                else f"Pase {idx + 1}"
+            )
+            title = f"{ordinal} · {course_in.course_type}"
+            course_titles.append(title)
+            dish_names.append(dish.name)
+            course_score = engine.compute_compatibility_score(
+                dish.target_sensory, wine.sensory
+            )
+            note = _build_course_sommelier_note(
+                idx=idx,
+                total=total_courses,
+                course_type=course_in.course_type,
+                dish=dish,
+                wine=wine,
+                shared_count=len(grp.course_indices),
+            )
+            by_course_idx[idx] = build_evening_course_pairing(
                 course_number=idx + 1,
                 course_type=course_in.course_type,
                 course_title=title,
                 dish=dish,
                 wine=wine,
-                score=score,
+                score=course_score,
                 sommelier_note=note,
+                group_id=grp.group_id,
+                group_label=grp.group_label,
+                shared_with_courses=course_nums,
+            )
+
+        sem, win_label = compute_vintage_status(wine)
+        bottle_groups.append(
+            EveningBottleGroup(
+                group_id=grp.group_id,
+                group_label=grp.group_label,
+                course_numbers=course_nums,
+                course_titles=course_titles,
+                dish_names=dish_names,
+                wine=wine,
+                compatibility_score=group_score,
+                blended_sensory=grp.blended_sensory,
+                fridge_tip=compute_fridge_tip(wine),
+                uncork_tip=compute_uncork_tip(wine),
+                vintage_semaphore=sem,
+                vintage_status_label=win_label,
+                sommelier_note=_build_group_sommelier_note(grp, wine),
             )
         )
 
+    ordered_courses = [by_course_idx[i] for i in range(total_courses)]
+    return ordered_courses, bottle_groups
+
+
+def build_evening_menu_plan(
+    engine: SommelierEngine, request: EveningMenuRequest
+) -> EveningMenuPlan:
+    """Design a 3-to-7 course evening wine progression with optional grouping."""
+    course_dishes = validate_course_dishes(engine, request)
+    groups = _resolve_bottle_groups(request, course_dishes)
+    selected = select_group_wines(engine, groups, request.total_budget_eur)
+    total_courses = len(course_dishes)
+
+    pairings, bottle_groups = _assemble_courses_and_groups(
+        engine=engine,
+        groups=groups,
+        selected_wines=selected,
+        total_courses=total_courses,
+    )
+
     wines = [wine for wine, _ in selected]
-    scores = [score for _, score in selected]
-    peak_body = max(w.sensory.body for w in wines[1:])
-    progression_valid = wines[0].sensory.body <= peak_body + 0.5
+    if len(wines) >= 2:
+        peak_body = max(w.sensory.body for w in wines[1:])
+        progression_valid = wines[0].sensory.body <= peak_body + 0.5
+    else:
+        progression_valid = True
+
     total_price = round(sum(w.price_eur for w in wines), 2)
-    avg_score = round(sum(scores) / float(total_courses), 1)
+    avg_score = round(
+        sum(c.compatibility_score for c in pairings) / float(total_courses), 1
+    )
 
     return EveningMenuPlan(
         occasion=request.occasion,
         occasion_ambience_tip=compute_ambience_tip(request.occasion),
         total_budget_eur=request.total_budget_eur,
         total_price_eur=total_price,
+        total_bottles=len(bottle_groups),
         average_compatibility_score=avg_score,
         progression_valid=progression_valid,
-        progression_summary=build_progression_summary(wines, progression_valid),
+        progression_summary=build_progression_summary(
+            wines, progression_valid, total_courses=total_courses
+        ),
         courses=pairings,
+        bottle_groups=bottle_groups,
         printable_card_title=f"Menú Maridaje Sommelier · {request.occasion}",
     )

@@ -659,3 +659,217 @@ def test_flexible_evening_menu_planner_and_validation(
     plan_tight = engine.plan_evening_menu(req_tight)
     assert len(plan_tight.courses) == 3
     assert plan_tight.total_price_eur <= exact_min + 1e-6
+
+
+def test_country_preference_pairing_and_controlled_fallbacks(
+    engine: SommelierEngine,
+) -> None:
+    """Verify preferred_country pairing filter and graceful budget relaxation."""
+    req_fr = DishPairingRequest(
+        dish_id="boeuf-bourguignon",
+        max_budget_eur=80.0,
+        preferred_type=WineType.RED,
+        preferred_country="Francia",
+    )
+    rec_fr = engine.recommend_pairing(req_fr)
+    assert rec_fr.primary_wine.country == "Francia"
+    assert rec_fr.primary_wine.wine_type == WineType.RED
+    assert rec_fr.fallback_note is None
+
+    # Relax preferred_type while preserving preferred_country (no English Vermouth)
+    req_uk_relax_type = DishPairingRequest(
+        dish_id="cornish-oysters-dover-sole",
+        max_budget_eur=60.0,
+        preferred_type=WineType.VERMOUTH,
+        preferred_country="Inglaterra",
+    )
+    rec_uk = engine.recommend_pairing(req_uk_relax_type)
+    assert rec_uk.primary_wine.country == "Inglaterra"
+    assert rec_uk.fallback_note is not None
+    assert "Inglaterra" in rec_uk.fallback_note
+
+    # Relax preferred_country when budget cannot cover any wine from England
+    req_uk_tight = DishPairingRequest(
+        dish_id="pulpo-feira",
+        max_budget_eur=12.0,
+        preferred_type=WineType.WHITE,
+        preferred_country="Inglaterra",
+    )
+    rec_eu = engine.recommend_pairing(req_uk_tight)
+    assert rec_eu.primary_wine.price_eur <= 12.0
+    assert rec_eu.fallback_note is not None
+
+
+def test_grouped_courses_evening_menu_planner(engine: SommelierEngine) -> None:
+    """Verify grouped courses share 1 optimized bottle and reduce bottle count/cost."""
+    from pydantic import ValidationError
+
+    from app.schemas import CourseGroupInput, CourseInput
+
+    req = EveningMenuRequest(
+        occasion="Cena Romántica",
+        total_budget_eur=150.0,
+        courses=[
+            CourseInput(course_type="Aperitivo", dish_id="gilda-antxoa-piparra"),
+            CourseInput(course_type="Entrante", dish_id="salmorejo-cordobes"),
+            CourseInput(course_type="Principal", dish_id="chuleton-brasa"),
+            CourseInput(course_type="Postre", dish_id="queso-manchego"),
+        ],
+        course_groups=[
+            CourseGroupInput(
+                group_label="Inicio Fresco Compartido", course_indices=[0, 1]
+            ),
+            CourseGroupInput(group_label="Cierre Estructurado", course_indices=[2, 3]),
+        ],
+    )
+    plan = engine.plan_evening_menu(req)
+    assert len(plan.courses) == 4
+    assert len(plan.bottle_groups) == 2
+    assert plan.total_bottles == 2
+    assert plan.courses[0].wine.id == plan.courses[1].wine.id
+    assert plan.courses[2].wine.id == plan.courses[3].wine.id
+    assert plan.courses[0].wine.id != plan.courses[2].wine.id
+    assert plan.courses[0].shared_with_courses == [1, 2]
+    assert plan.bottle_groups[0].group_label == "Inicio Fresco Compartido"
+    expected_sum = round(
+        plan.bottle_groups[0].wine.price_eur + plan.bottle_groups[1].wine.price_eur, 2
+    )
+    assert plan.total_price_eur == expected_sum
+
+    # Inline course_groups without top-level courses + single-bottle full menu
+    req_single_bottle = EveningMenuRequest(
+        occasion="Tardeo & Tapas Gourmet",
+        total_budget_eur=45.0,
+        course_groups=[
+            CourseGroupInput(
+                group_label="Botella Única Versátil",
+                courses=[
+                    CourseInput(
+                        course_type="Aperitivo", dish_id="gilda-antxoa-piparra"
+                    ),
+                    CourseInput(course_type="Entrante", dish_id="burrata-pugliese"),
+                    CourseInput(course_type="Quesos", dish_id="plateau-comte-brie"),
+                ],
+            )
+        ],
+    )
+    plan_single = engine.plan_evening_menu(req_single_bottle)
+    assert len(plan_single.courses) == 3
+    assert plan_single.total_bottles == 1
+    assert plan_single.progression_valid is True
+    assert len({c.wine.id for c in plan_single.courses}) == 1
+
+    # Invalid overlapping or out-of-range course indices must raise ValidationError
+    with pytest.raises(ValidationError):
+        EveningMenuRequest(
+            courses=[
+                CourseInput(course_type="Entrante", dish_id="salmorejo-cordobes"),
+                CourseInput(course_type="Principal", dish_id="chuleton-brasa"),
+                CourseInput(course_type="Postre", dish_id="queso-manchego"),
+            ],
+            course_groups=[
+                CourseGroupInput(course_indices=[0, 1]),
+                CourseGroupInput(course_indices=[1, 2]),
+            ],
+        )
+
+
+def test_enology_analyzer_and_cellar_analytics_units(
+    engine: SommelierEngine,
+) -> None:
+    """Verify deterministic wine analysis, unknown winery guard, and cellar alerts."""
+    from app.cellar_analytics import classify_drinking_window, compute_cellar_analytics
+    from app.enology_analyzer import analyze_new_wine
+    from app.schemas import CellarItem, WineCreateRequest
+
+    existing = engine.get_wines(limit=500)
+
+    # Known winery inherits appellation, country, coordinates, soil, climate
+    created_known = analyze_new_wine(
+        WineCreateRequest(
+            name="Gran Reserva Edición Test",
+            vintage=2016,
+            winery="La Rioja Alta, S.A.",
+        ),
+        existing,
+    )
+    assert created_known.appellation == "D.O.Ca. Rioja"
+    assert created_known.country == "España"
+    assert created_known.wine_type == WineType.RED
+    assert created_known.decant_minutes >= 20
+    assert created_known.price_eur > 0
+    assert len(created_known.tagline) > 10
+
+    # Unknown winery without appellation/country must fail
+    with pytest.raises(ValueError, match="Unknown winery"):
+        analyze_new_wine(
+            WineCreateRequest(
+                name="Vino Misterioso",
+                vintage=2022,
+                winery="Bodega Totalmente Desconocida XYZ",
+            ),
+            existing,
+        )
+
+    # Unknown winery with appellation infers DO_METADATA seamlessly
+    created_do = analyze_new_wine(
+        WineCreateRequest(
+            name="Vermut Artesano Test",
+            vintage=2024,
+            winery="Nueva Bodega Madrileña",
+            appellation="D.O. Vinos de Madrid",
+        ),
+        existing,
+    )
+    assert created_do.wine_type == WineType.VERMOUTH
+    assert created_do.country == "España"
+    assert created_do.glass_type == "Vaso bajo"
+
+    # Cellar analytics ordering: amber -> gold -> green
+    amber_wine = created_known.model_copy(
+        update={"id": "old-amber", "vintage": 2010, "aging_potential_years": 16}
+    )
+    gold_wine = created_known.model_copy(
+        update={"id": "guard-gold", "vintage": 2020, "aging_potential_years": 20}
+    )
+    green_wine = created_do.model_copy(
+        update={"id": "fresh-green", "vintage": 2024, "aging_potential_years": 6}
+    )
+    sem_a, yr_a, _, _ = classify_drinking_window(amber_wine, current_year=2026)
+    assert sem_a == "amber" and yr_a == 0
+    sem_n, _, _, _ = classify_drinking_window(None, current_year=2026)
+    assert sem_n == "green"
+
+    analytics = compute_cellar_analytics(
+        [
+            CellarItem(
+                id="i1",
+                wine_id=green_wine.id,
+                quantity=2,
+                purchase_price_eur=10.0,
+                wine=green_wine,
+            ),
+            CellarItem(
+                id="i2",
+                wine_id=gold_wine.id,
+                quantity=1,
+                purchase_price_eur=40.0,
+                wine=gold_wine,
+            ),
+            CellarItem(
+                id="i3",
+                wine_id=amber_wine.id,
+                quantity=1,
+                purchase_price_eur=30.0,
+                wine=amber_wine,
+            ),
+        ],
+        current_year=2026,
+    )
+    assert analytics.total_bottles == 4
+    assert [a.semaphore for a in analytics.drinking_window_alerts] == [
+        "amber",
+        "gold",
+        "green",
+    ]
+    assert any(b.name == "Vermouth" for b in analytics.diversification_by_type)
