@@ -175,9 +175,18 @@ def get_atlas_geojson(
         default=None,
         description="Optional country filter (España, Francia, Italia, Inglaterra)",
     ),
+    wine_type: WineType | None = Query(
+        default=None,
+        description=(
+            "Optional wine type filter "
+            "(Red, White, Sparkling, Rose, Fortified, Vermouth)"
+        ),
+    ),
 ) -> GeoJsonFeatureCollection:
     """Return deterministic GeoJSON FeatureCollection of wine regions/wineries."""
-    return sommelier.get_atlas_geojson(layer=layer, country=country)
+    return sommelier.get_atlas_geojson(
+        layer=layer, country=country, wine_type=wine_type
+    )
 
 
 @app.post(

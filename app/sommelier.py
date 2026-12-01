@@ -514,11 +514,14 @@ class SommelierEngine:
         return sorted(summaries, key=lambda r: r.wine_count, reverse=True)
 
     def get_atlas_geojson(
-        self, layer: str = "wineries", country: str | None = None
+        self,
+        layer: str = "wineries",
+        country: str | None = None,
+        wine_type: WineType | None = None,
     ) -> GeoJsonFeatureCollection:
         """Return GeoJSON FeatureCollection of European wine regions and wineries."""
         features: list[GeoJsonFeature] = []
-        wines = self.get_wines(country=country, limit=1000)
+        wines = self.get_wines(country=country, wine_type=wine_type, limit=1000)
 
         if layer in ("wineries", "all"):
             for wine in wines:
@@ -530,6 +533,8 @@ class SommelierEngine:
                 if not _matches_country(meta_country, country):
                     continue
                 do_wines = [w for w in wines if w.appellation == do_name]
+                if wine_type is not None and not do_wines:
+                    continue
                 features.append(_build_region_feature(do_name, meta, do_wines))
 
         return GeoJsonFeatureCollection(features=features)

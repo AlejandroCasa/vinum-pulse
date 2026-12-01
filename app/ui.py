@@ -217,40 +217,126 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             size: A4 portrait;
             margin: 14mm 16mm;
         }
+        #printable-menu-card.print-fit-one-page {
+            max-width: 700px;
+            margin-inline: auto;
+            padding: 1.25rem 1.75rem;
+            gap: 0;
+        }
+        #printable-menu-card.print-fit-one-page > * + * {
+            margin-top: 0.85rem;
+        }
+        #printable-menu-card.print-fit-one-page .print-card-header {
+            padding-bottom: 0.65rem;
+        }
+        #printable-menu-card.print-fit-one-page #print-card-title {
+            font-size: 1.8rem;
+            line-height: 1.15;
+        }
+        #printable-menu-card.print-fit-one-page #print-card-subtitle {
+            font-size: 0.8rem;
+        }
+        #printable-menu-card.print-fit-one-page #print-courses-list > * + * {
+            margin-top: 0.55rem;
+        }
+        #printable-menu-card.print-fit-one-page .print-course-block {
+            padding-top: 0.55rem;
+        }
+        #printable-menu-card.print-fit-one-page .print-course-block:first-child {
+            padding-top: 0;
+        }
+        #printable-menu-card.print-fit-one-page .print-course-block > * + * {
+            margin-top: 0.25rem;
+        }
+        #printable-menu-card.print-fit-one-page .print-course-block h4 {
+            font-size: 1.12rem;
+            line-height: 1.2;
+        }
+        #printable-menu-card.print-fit-one-page .print-course-wine-name {
+            font-size: 1.02rem;
+            line-height: 1.2;
+        }
+        #printable-menu-card.print-fit-one-page .print-course-note {
+            font-size: 0.76rem;
+            line-height: 1.28;
+        }
+        #printable-menu-card.print-fit-one-page #print-progression-curve-section {
+            padding-top: 0.65rem;
+        }
+        #printable-menu-card.print-fit-one-page #print-progression-svg {
+            max-height: 132px;
+            width: auto;
+            margin: 0 auto;
+        }
+        #printable-menu-card.print-fit-one-page .print-card-footer {
+            padding-top: 0.55rem;
+        }
+        #printable-menu-card.print-hide-curve #print-progression-curve-section {
+            display: none !important;
+        }
         @media print {
-            body {
-                background-color: #FAF6EE !important;
+            html, body {
+                height: auto !important;
+                min-height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background-color: #FFFFFF !important;
                 color: #231B16 !important;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
             }
+            main {
+                display: block !important;
+                max-width: 100% !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
             .no-print, .print-hide-price, [data-price], #plan-total-price,
             #app-header, header, footer, #toast-container, #error-banner,
-            #add-wine-modal,
+            #add-wine-modal, #print-controls-bar,
             #panel-atlas, #panel-carte, #panel-bodega,
             #occasion-selector, #plan-inputs-container, #btn-generate-menu-plan,
             #btn-print-menu, #progression-chart-panel,
-            #menu-plan-results > div:not(#printable-menu-card) {
+            #menu-plan-results > div:not(#printable-menu-stage) {
                 display: none !important;
             }
-            #panel-veladas {
+            #panel-veladas, #evening-planner-section, #menu-plan-results {
                 display: block !important;
-            }
-            #evening-planner-section {
                 border: none !important;
                 padding: 0 !important;
                 margin: 0 !important;
             }
-            #printable-menu-card {
+            #printable-menu-stage {
                 display: block !important;
                 width: 100% !important;
                 max-width: 100% !important;
-                margin: 0 auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            #printable-menu-card {
+                display: block !important;
+                box-sizing: border-box !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                margin: 0 !important;
+                background-color: #FAF6EE !important;
                 border: 1.5px solid #231B16 !important;
                 box-shadow: none !important;
-                padding: 1.75rem 2rem !important;
+                padding: 1.5rem 1.85rem !important;
                 break-inside: auto !important;
                 page-break-inside: auto !important;
+            }
+            body.print-fit-one-page-mode #printable-menu-stage {
+                overflow: visible !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            body.print-fit-one-page-mode #printable-menu-card {
+                padding: 1.15rem 1.5rem !important;
+                zoom: var(--print-fit-scale, 1) !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
             }
             .print-card-header, .print-course-heading,
             #printable-menu-card h3, #printable-menu-card h4 {
@@ -263,6 +349,7 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             }
         }
     </style>
+    <style id="dynamic-print-page-style"></style>
 </head>
 <body class="min-h-screen font-sans antialiased text-espresso flex flex-col">
     <!-- Sticky Editorial App-Shell Header -->
@@ -377,6 +464,23 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                         <button type="button" data-country="Francia" class="country-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Francia</button>
                         <button type="button" data-country="Italia" class="country-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Italia</button>
                         <button type="button" data-country="Inglaterra" class="country-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Inglaterra</button>
+                    </div>
+                </div>
+
+                <!-- Wine Type Quick-Select Pill Bar -->
+                <div class="space-y-2">
+                    <div class="flex justify-between items-center text-xs font-mono text-walnut">
+                        <span>Filtro por Tipo de Vino</span>
+                        <span id="atlas-selected-type-label" class="text-bordeaux font-medium">Todos los tipos</span>
+                    </div>
+                    <div id="atlas-wine-type-pills-bar" role="group" aria-label="Filtro de tipo de vino del atlas" class="flex flex-wrap gap-2 text-xs font-mono">
+                        <button type="button" data-wine-type="" class="atlas-type-pill do-pill px-3 py-1.5 rounded-sm is-active cursor-pointer">Todos</button>
+                        <button type="button" data-wine-type="Red" class="atlas-type-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Tinto</button>
+                        <button type="button" data-wine-type="White" class="atlas-type-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Blanco</button>
+                        <button type="button" data-wine-type="Sparkling" class="atlas-type-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Espumoso</button>
+                        <button type="button" data-wine-type="Rose" class="atlas-type-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Rosado</button>
+                        <button type="button" data-wine-type="Fortified" class="atlas-type-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Generoso</button>
+                        <button type="button" data-wine-type="Vermouth" class="atlas-type-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Vermut</button>
                     </div>
                 </div>
 
@@ -984,42 +1088,59 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                     <!-- 3 Courses Grid (#plan-courses-grid) -->
                     <div id="plan-courses-grid" class="grid grid-cols-1 md:grid-cols-3 gap-6 no-print"></div>
 
-                    <!-- Carta de Velada Imprimible para Invitados (#printable-menu-card) -->
-                    <div id="printable-menu-card" class="bg-[#FAF6EE] border-2 border-espresso/30 rounded p-8 sm:p-12 space-y-8 shadow-xs max-w-3xl mx-auto my-6">
-                        <div class="print-card-header text-center space-y-2 border-b border-espresso/15 pb-6">
-                            <div class="flex items-center justify-center gap-3 text-bordeaux">
-                                <span class="h-px w-10 bg-espresso/25"></span>
-                                <span class="text-[11px] font-mono uppercase tracking-widest text-bordeaux font-medium">Carte des Vins &amp; Menu</span>
-                                <span class="h-px w-10 bg-espresso/25"></span>
+                    <!-- Carta de Velada Imprimible para Invitados (#printable-menu-stage / #printable-menu-card) -->
+                    <div id="printable-menu-stage" class="max-w-3xl mx-auto my-6 space-y-4">
+                        <div id="printable-menu-card" class="bg-[#FAF6EE] border-2 border-espresso/30 rounded p-8 sm:p-12 space-y-8 shadow-xs">
+                            <div class="print-card-header text-center space-y-2 border-b border-espresso/15 pb-6">
+                                <div class="flex items-center justify-center gap-3 text-bordeaux">
+                                    <span class="h-px w-10 bg-espresso/25"></span>
+                                    <span class="text-[11px] font-mono uppercase tracking-widest text-bordeaux font-medium">Carte des Vins &amp; Menu</span>
+                                    <span class="h-px w-10 bg-espresso/25"></span>
+                                </div>
+                                <h3 id="print-card-title" class="font-serif text-3xl sm:text-4xl text-espresso tracking-tight">Cena Romántica</h3>
+                                <p id="print-card-subtitle" class="font-serif italic text-sm text-walnut">Maridaje enológico preparado por el Sumiller de Vinum Pulse</p>
                             </div>
-                            <h3 id="print-card-title" class="font-serif text-3xl sm:text-4xl text-espresso tracking-tight">Cena Romántica</h3>
-                            <p id="print-card-subtitle" class="font-serif italic text-sm text-walnut">Maridaje enológico preparado por el Sumiller de Vinum Pulse</p>
-                        </div>
 
-                        <div id="print-courses-list" class="space-y-6 divide-y divide-espresso/12"></div>
+                            <div id="print-courses-list" class="space-y-6 divide-y divide-espresso/12"></div>
 
-                        <div id="print-progression-curve-section" class="print-course-block pt-6 border-t border-espresso/15 space-y-3">
-                            <div class="print-course-heading flex items-baseline justify-between gap-2">
-                                <span class="text-[10px] font-mono uppercase tracking-widest text-bordeaux font-semibold">Trayectoria Sensorial de la Velada</span>
-                                <span id="print-svg-progression-badge" class="text-[10px] font-mono text-walnut">Progresión Ascendente</span>
+                            <div id="print-progression-curve-section" class="print-course-block pt-6 border-t border-espresso/15 space-y-3">
+                                <div class="print-course-heading flex items-baseline justify-between gap-2">
+                                    <span class="text-[10px] font-mono uppercase tracking-widest text-bordeaux font-semibold">Trayectoria Sensorial de la Velada</span>
+                                    <span id="print-svg-progression-badge" class="text-[10px] font-mono text-walnut">Progresión Ascendente</span>
+                                </div>
+                                <div id="print-progression-svg-container" class="w-full"></div>
                             </div>
-                            <div id="print-progression-svg-container" class="w-full"></div>
+
+                            <div class="print-card-footer print-course-block text-center pt-5 border-t border-espresso/15 text-xs font-serif italic text-walnut space-y-1">
+                                <p>Vinum Pulse · Caviste &amp; Table · Bodega y Gastronomía Europea</p>
+                                <p class="text-[10px] font-mono text-walnut/70 uppercase tracking-widest">Salud y buen provecho</p>
+                            </div>
                         </div>
 
-                        <div class="print-course-block text-center pt-5 border-t border-espresso/15 text-xs font-serif italic text-walnut space-y-1">
-                            <p>Vinum Pulse · Caviste &amp; Table · Bodega y Gastronomía Europea</p>
-                            <p class="text-[10px] font-mono text-walnut/70 uppercase tracking-widest">Salud y buen provecho</p>
-                        </div>
-
-                        <div class="text-center pt-2 no-print">
-                            <button type="button" id="btn-print-menu" onclick="window.print()" class="inline-flex items-center gap-2 py-2.5 px-6 bg-bordeaux text-cream text-xs font-mono uppercase tracking-wider rounded hover:bg-bordeaux/90 transition shadow-sm cursor-pointer">
-                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <polyline points="6 9 6 2 18 2 18 9"></polyline>
-                                    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-                                    <rect x="6" y="14" width="12" height="8"></rect>
-                                </svg>
-                                Imprimir Carta para Invitados
-                            </button>
+                        <div id="print-controls-bar" class="no-print bg-butter/65 border border-espresso/15 rounded px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex flex-wrap items-center gap-4">
+                                <label for="toggle-print-fit-one-page" class="inline-flex items-center gap-2 text-xs font-mono text-espresso cursor-pointer select-none">
+                                    <input type="checkbox" id="toggle-print-fit-one-page" class="accent-bordeaux w-3.5 h-3.5 rounded cursor-pointer" />
+                                    <span>Ajustar a 1 página (A4)</span>
+                                </label>
+                                <label for="toggle-print-include-curve" class="inline-flex items-center gap-2 text-xs font-mono text-walnut cursor-pointer select-none">
+                                    <input type="checkbox" id="toggle-print-include-curve" checked class="accent-bordeaux w-3.5 h-3.5 rounded cursor-pointer" />
+                                    <span>Incluir curva sensorial</span>
+                                </label>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2.5">
+                                <span id="print-fit-status-badge" class="text-[10px] font-mono px-2.5 py-1 rounded bg-cream border border-espresso/15 text-walnut tabular-nums">
+                                    A4 · Flujo natural
+                                </span>
+                                <button type="button" id="btn-print-menu" onclick="printMenuCard()" class="inline-flex items-center gap-2 py-2 px-5 bg-bordeaux text-cream text-xs font-mono uppercase tracking-wider rounded hover:bg-bordeaux/90 transition shadow-sm cursor-pointer">
+                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                                        <rect x="6" y="14" width="12" height="8"></rect>
+                                    </svg>
+                                    Imprimir Carta para Invitados
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1283,6 +1404,7 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
 
         let selectedDishId = "chuleton-brasa";
         let selectedCountry = "";
+        let selectedAtlasWineType = "";
         let selectedDo = "";
         let activeAtlasLayer = "wineries";
         let activeAtlasFeature = null;
@@ -1443,6 +1565,7 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             } else if (targetTab === "veladas") {
                 setTimeout(() => {
                     if (progressionChart) progressionChart.resize();
+                    if (printFitOnePage) recalculatePrintOnePageScale();
                 }, 60);
             }
         }
@@ -1577,7 +1700,7 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             const badgeEl = document.getElementById("atlas-status-badge");
             if (winesEl) winesEl.textContent = `${allWines.length} Vinos`;
             if (regionsEl) regionsEl.textContent = `${allRegions.length} D.O.`;
-            if (badgeEl && !selectedCountry) {
+            if (badgeEl && !selectedCountry && !selectedAtlasWineType) {
                 badgeEl.textContent = `${allRegions.length} Regiones · ${allWines.length} Bodegas`;
             }
         }
@@ -1805,6 +1928,14 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                 });
             });
 
+            // Wine Type Quick-Select Pills (European Atlas)
+            document.querySelectorAll(".atlas-type-pill").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const wineType = btn.getAttribute("data-wine-type") || "";
+                    filterAtlasByWineType(wineType, btn);
+                });
+            });
+
             // Wine Catalog Search, Multi-Facet Filters, Grouping & Pagination
             document.getElementById("catalog-search-input")?.addEventListener("input", (e) => {
                 catalogSearchQuery = e.target.value.trim();
@@ -1901,6 +2032,19 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
 
             document.getElementById("btn-add-trio-cellar")?.addEventListener("click", async () => {
                 await addCurrentMenuTrioToCellar();
+            });
+
+            document.getElementById("toggle-print-fit-one-page")?.addEventListener("change", (e) => {
+                printFitOnePage = Boolean(e.target.checked);
+                syncPrintLayoutOptions();
+            });
+            document.getElementById("toggle-print-include-curve")?.addEventListener("change", (e) => {
+                printIncludeCurve = Boolean(e.target.checked);
+                syncPrintLayoutOptions();
+            });
+            window.addEventListener("beforeprint", () => syncPrintLayoutOptions());
+            window.addEventListener("resize", () => {
+                if (printFitOnePage) recalculatePrintOnePageScale();
             });
 
             // Cellar Form & Filter listeners
@@ -2768,7 +2912,7 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
         async function filterAtlasByCountry(country, activeBtn) {
             selectedCountry = country;
             selectedDo = "";
-            document.querySelectorAll(".country-pill").forEach(b => b.classList.remove("is-active"));
+            document.querySelectorAll("#country-pills-bar .country-pill").forEach(b => b.classList.remove("is-active"));
             if (activeBtn) activeBtn.classList.add("is-active");
 
             const labelEl = document.getElementById("atlas-selected-country-label");
@@ -2781,22 +2925,44 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             fitAtlasToCurrentScope(true);
         }
 
+        async function filterAtlasByWineType(wineType, activeBtn) {
+            selectedAtlasWineType = wineType;
+            selectedDo = "";
+            document.querySelectorAll("#atlas-wine-type-pills-bar .atlas-type-pill").forEach(b => b.classList.remove("is-active"));
+            if (activeBtn) activeBtn.classList.add("is-active");
+
+            const labelEl = document.getElementById("atlas-selected-type-label");
+            if (labelEl) {
+                labelEl.textContent = wineType ? translateWineType(wineType) : "Todos los tipos";
+            }
+
+            await loadAtlasLayer(activeAtlasLayer);
+            fitAtlasToCurrentScope(true);
+        }
+
         async function loadAtlasLayer(layer) {
             try {
-                const countryQuery = selectedCountry ? `&country=${encodeURIComponent(selectedCountry)}` : "";
-                const res = await fetch(`/api/v1/atlas/geojson?layer=${encodeURIComponent(layer)}${countryQuery}`);
+                const params = new URLSearchParams({ layer });
+                if (selectedCountry) params.set("country", selectedCountry);
+                if (selectedAtlasWineType) params.set("wine_type", selectedAtlasWineType);
+                const res = await fetch(`/api/v1/atlas/geojson?${params.toString()}`);
                 if (!res.ok) throw new Error("Fallo al obtener GeoJSON del Atlas.");
                 const data = await res.json();
                 atlasFeatures = data.features || [];
 
                 const badge = document.getElementById("atlas-status-badge");
+                const uniqueDos = new Set(atlasFeatures.map(f => f.properties.appellation)).size;
                 if (badge) {
                     const wineriesCount = atlasFeatures.filter(f => f.properties.feature_type === "winery").length;
                     const regionsCount = atlasFeatures.filter(f => f.properties.feature_type === "region").length;
-                    const uniqueDos = new Set(atlasFeatures.map(f => f.properties.appellation)).size;
                     if (layer === "regions") badge.textContent = `${regionsCount} Regiones`;
                     else if (layer === "all") badge.textContent = `${regionsCount} Regiones · ${wineriesCount} Bodegas`;
                     else badge.textContent = `${uniqueDos} Regiones · ${wineriesCount} Bodegas`;
+                }
+
+                const doLabelEl = document.getElementById("atlas-selected-do-label");
+                if (doLabelEl && !selectedDo) {
+                    doLabelEl.textContent = `Todas las regiones (${uniqueDos} D.O.)`;
                 }
 
                 populateDoPills();
@@ -2804,6 +2970,14 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                 if (atlasFeatures.length > 0) {
                     const matchingDo = selectedDo ? atlasFeatures.find(f => f.properties.appellation === selectedDo) : null;
                     selectAtlasFeature(matchingDo || atlasFeatures[0]);
+                } else {
+                    activeAtlasFeature = null;
+                    const listEl = document.getElementById("terroir-wineries-list");
+                    if (listEl) {
+                        listEl.innerHTML = `<p class="text-xs italic text-walnut py-2">No hay bodegas catalogadas para esta combinación de país y tipo de vino.</p>`;
+                    }
+                    const countEl = document.getElementById("terroir-winery-count");
+                    if (countEl) countEl.textContent = "0 bodegas";
                 }
 
                 if (activeBasemapId !== "svg-offline" && typeof L !== "undefined" && typeof L.map === "function") {
@@ -2842,10 +3016,11 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
 
         function filterAtlasByDo(doName, activeBtn) {
             selectedDo = doName;
-            document.querySelectorAll(".do-pill").forEach(b => b.classList.remove("is-active"));
+            document.querySelectorAll("#do-pills-bar .do-pill").forEach(b => b.classList.remove("is-active"));
             if (activeBtn) activeBtn.classList.add("is-active");
 
-            document.getElementById("atlas-selected-do-label").textContent = doName || `Todas las regiones (${allRegions.length} D.O.)`;
+            const uniqueDos = new Set(atlasFeatures.map(f => f.properties.appellation)).size;
+            document.getElementById("atlas-selected-do-label").textContent = doName || `Todas las regiones (${uniqueDos} D.O.)`;
 
             const matching = doName ? atlasFeatures.filter(f => f.properties.appellation === doName) : atlasFeatures;
             if (matching.length > 0) {
@@ -2867,7 +3042,9 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
         function resolveSensoryForAtlasFeature(feature) {
             const p = feature.properties;
             if (p.sensory) return { sensory: p.sensory, wine: p };
-            const doWines = allWines.filter(w => w.appellation === p.appellation);
+            const doWines = allWines.filter(
+                w => w.appellation === p.appellation && (!selectedAtlasWineType || w.wine_type === selectedAtlasWineType)
+            );
             if (doWines.length === 0) {
                 return {
                     sensory: { body: 6.5, acidity: 6.5, tannins: 6.0, fruit: 7.0, oak: 6.0 },
@@ -2943,7 +3120,9 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             document.getElementById("terroir-grape").textContent = p.signature_grape;
 
             const isRegion = p.feature_type === "region";
-            const doWines = allWines.filter(w => w.appellation === p.appellation);
+            const doWines = allWines.filter(
+                w => w.appellation === p.appellation && (!selectedAtlasWineType || w.wine_type === selectedAtlasWineType)
+            );
             document.getElementById("terroir-winery").textContent = isRegion ? `${p.winery_count || doWines.length} bodegas en D.O.` : p.winery;
             document.getElementById("terroir-wine-name").textContent = isRegion ? (doWines[0] ? `${doWines[0].name} (${doWines[0].vintage})` : p.name) : `${p.name} (${p.vintage})`;
 
@@ -3138,8 +3317,9 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
 
         function buildSvgAtlasFeaturesFallback() {
             const matchesCountry = (c) => !selectedCountry || c === selectedCountry;
+            const matchesType = (t) => !selectedAtlasWineType || t === selectedAtlasWineType;
             const wineFeats = allWines
-                .filter(w => matchesCountry(w.country))
+                .filter(w => matchesCountry(w.country) && matchesType(w.wine_type))
                 .map(w => ({
                     id: w.id,
                     geometry: { coordinates: [w.longitude, w.latitude] },
@@ -3151,8 +3331,9 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                         autonomous_community: w.country
                     }
                 }));
+            const activeDos = new Set(wineFeats.map(f => f.properties.appellation));
             const regionFeats = allRegions
-                .filter(r => matchesCountry(r.country) && Array.isArray(r.coordinates) && r.coordinates.length === 2)
+                .filter(r => matchesCountry(r.country) && (!selectedAtlasWineType || activeDos.has(r.appellation)) && Array.isArray(r.coordinates) && r.coordinates.length === 2)
                 .map(r => ({
                     id: `region-${r.appellation.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
                     geometry: { coordinates: r.coordinates },
@@ -3240,8 +3421,10 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
 
             // Background region halos when showing wineries layer so both regions & wineries appear
             if (activeAtlasLayer === "wineries" && allRegions.length > 0) {
+                const plottedDos = new Set(featuresToPlot.map(f => f.properties.appellation));
                 allRegions.forEach(reg => {
                     if (selectedCountry && reg.country !== selectedCountry) return;
+                    if (selectedAtlasWineType && !plottedDos.has(reg.appellation)) return;
                     if (!Array.isArray(reg.coordinates) || reg.coordinates.length < 2) return;
                     const rx = lonToX(reg.coordinates[0]).toFixed(1);
                     const ry = latToY(reg.coordinates[1]).toFixed(1);
@@ -3315,7 +3498,7 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             canvas.querySelectorAll(".svg-region-halo").forEach(halo => {
                 halo.addEventListener("click", () => {
                     const doName = halo.getAttribute("data-do");
-                    const matchingDoBtn = Array.from(document.querySelectorAll(".do-pill")).find(b => b.getAttribute("data-do") === doName);
+                    const matchingDoBtn = Array.from(document.querySelectorAll("#do-pills-bar .do-pill")).find(b => b.getAttribute("data-do") === doName);
                     if (doName) filterAtlasByDo(doName, matchingDoBtn);
                 });
             });
@@ -3349,7 +3532,7 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             catalogCountryFilter = "";
             catalogDoFilter = p.appellation || "";
             catalogSearchQuery = "";
-            catalogTypeFilter = "";
+            catalogTypeFilter = selectedAtlasWineType || "";
             catalogPriceFilter = "";
             catalogCurrentPage = 1;
             highlightedCatalogWineId = p.feature_type === "winery" ? p.id : "";
@@ -3410,9 +3593,9 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             selectedDo = wine.appellation;
             switchTab("atlas", true);
 
-            const doBtn = Array.from(document.querySelectorAll(".do-pill"))
+            const doBtn = Array.from(document.querySelectorAll("#do-pills-bar .do-pill"))
                 .find(b => b.getAttribute("data-do") === wine.appellation);
-            document.querySelectorAll(".do-pill").forEach(b => b.classList.remove("is-active"));
+            document.querySelectorAll("#do-pills-bar .do-pill").forEach(b => b.classList.remove("is-active"));
             if (doBtn) doBtn.classList.add("is-active");
             document.getElementById("atlas-selected-do-label").textContent = wine.appellation;
 
@@ -3918,6 +4101,65 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
             });
         }
 
+        let printFitOnePage = false;
+        let printIncludeCurve = true;
+
+        function recalculatePrintOnePageScale() {
+            const card = document.getElementById("printable-menu-card");
+            const badge = document.getElementById("print-fit-status-badge");
+            if (!card) return 1;
+
+            if (!printFitOnePage) {
+                card.style.removeProperty("--print-fit-scale");
+                if (badge) {
+                    badge.textContent = "A4 · Flujo natural";
+                    badge.className = "text-[10px] font-mono px-2.5 py-1 rounded bg-cream border border-espresso/15 text-walnut tabular-nums";
+                }
+                return 1;
+            }
+
+            // Conservative printable A4 height budget (297mm - 20mm margins, plus browser header/footer headroom)
+            const a4SafeHeightPx = 940;
+            const naturalHeight = card.scrollHeight;
+            if (naturalHeight <= 0) return 1;
+
+            const scale = naturalHeight > a4SafeHeightPx
+                ? Math.max(0.50, Math.min(1, a4SafeHeightPx / naturalHeight))
+                : 1;
+
+            card.style.setProperty("--print-fit-scale", scale.toFixed(4));
+
+            if (badge) {
+                const pct = Math.round(scale * 100);
+                badge.textContent = scale >= 0.995
+                    ? "A4 · 1 página (100%)"
+                    : `A4 · 1 página (${pct}%)`;
+                badge.className = "text-[10px] font-mono px-2.5 py-1 rounded bg-sage/15 border border-sage/30 text-sage font-medium tabular-nums";
+            }
+            return scale;
+        }
+
+        function syncPrintLayoutOptions() {
+            const card = document.getElementById("printable-menu-card");
+            const dynamicPageStyle = document.getElementById("dynamic-print-page-style");
+            document.body.classList.toggle("print-fit-one-page-mode", printFitOnePage);
+            if (card) {
+                card.classList.toggle("print-fit-one-page", printFitOnePage);
+                card.classList.toggle("print-hide-curve", !printIncludeCurve);
+            }
+            if (dynamicPageStyle) {
+                dynamicPageStyle.textContent = printFitOnePage
+                    ? "@page { size: A4 portrait; margin: 10mm 12mm; }"
+                    : "@page { size: A4 portrait; margin: 14mm 16mm; }";
+            }
+            return recalculatePrintOnePageScale();
+        }
+
+        function printMenuCard() {
+            syncPrintLayoutOptions();
+            window.print();
+        }
+
         function renderPrintableProgressionSvg(entries, isValid) {
             const container = document.getElementById("print-progression-svg-container");
             const badge = document.getElementById("print-svg-progression-badge");
@@ -4128,7 +4370,7 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                                 ${dishesBlock}
                             </div>
                             <div class="sm:col-span-5 sm:text-right space-y-0.5">
-                                <span class="font-serif text-xl text-bordeaux font-normal block">${escapeHtml(wine.name || '')}</span>
+                                <span class="print-course-wine-name font-serif text-xl text-bordeaux font-normal block">${escapeHtml(wine.name || '')}</span>
                                 <span class="text-xs font-mono text-walnut block">${escapeHtml(wine.winery || '')}</span>
                             </div>
                         </div>
@@ -4136,10 +4378,11 @@ _DASHBOARD_TEMPLATE = """<!DOCTYPE html>
                             <span>${grp.dish_names.length > 1 ? "Maridaje compartido de la mesa" : "Maridaje individual del pase"}</span>
                             ${wine.glass_type ? `<span>Copa ${escapeHtml(wine.glass_type)}${wine.serving_temp_c ? ` · ${wine.serving_temp_c.toFixed(0)} °C` : ''}</span>` : ''}
                         </div>
-                        <p class="font-serif italic text-sm text-walnut/90">«${escapeHtml(wine.tagline || wine.tasting_notes || '')}»</p>
+                        <p class="print-course-note font-serif italic text-sm text-walnut/90">«${escapeHtml(wine.tagline || wine.tasting_notes || '')}»</p>
                     </div>
                 `;
             }).join("");
+            requestAnimationFrame(() => syncPrintLayoutOptions());
         }
 
         async function addCurrentMenuTrioToCellar() {

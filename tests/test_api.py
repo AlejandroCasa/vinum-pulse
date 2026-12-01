@@ -839,3 +839,86 @@ def test_w49_ui_editorial_print_country_modal_and_cellar_features() -> None:
     assert 'id="cellar-diversification-panel"' in html
     assert 'id="cellar-alerts-panel"' in html
     assert "btn-toggle-group-prev" in html
+
+
+def test_w49_ui_print_fit_single_page_controls() -> None:
+    """Verify single-page A4 print fit toggle, CSS scaling, and curve option."""
+    html = client.get("/").text
+    assert 'id="printable-menu-stage"' in html
+    assert 'id="print-controls-bar"' in html
+    assert 'id="toggle-print-fit-one-page"' in html
+    assert 'id="toggle-print-include-curve"' in html
+    assert 'id="print-fit-status-badge"' in html
+    assert 'id="dynamic-print-page-style"' in html
+    assert "Ajustar a 1 página (A4)" in html
+    assert "print-fit-one-page-mode" in html
+    assert "--print-fit-scale" in html
+    assert "zoom: var(--print-fit-scale, 1) !important;" in html
+    assert "overflow: visible !important;" in html
+    assert "function recalculatePrintOnePageScale()" in html
+    assert "function syncPrintLayoutOptions()" in html
+    assert "function printMenuCard()" in html
+    assert 'window.addEventListener("beforeprint"' in html
+
+
+def test_atlas_geojson_wine_type_filter() -> None:
+    """Verify /api/v1/atlas/geojson supports wine_type across layers and country."""
+    # Wineries layer filtered by Sparkling
+    wines_sparkling = client.get(
+        "/api/v1/wines", params={"wine_type": "Sparkling"}
+    ).json()
+    geo_sparkling = client.get(
+        "/api/v1/atlas/geojson", params={"layer": "wineries", "wine_type": "Sparkling"}
+    )
+    assert geo_sparkling.status_code == 200
+    features = geo_sparkling.json()["features"]
+    assert len(features) == len(wines_sparkling)
+    assert len(features) > 0
+    assert all(f["properties"]["wine_type"] == "Sparkling" for f in features)
+
+    # Regions layer filtered by Vermouth only includes appellations with Vermouth
+    geo_regions = client.get(
+        "/api/v1/atlas/geojson", params={"layer": "regions", "wine_type": "Vermouth"}
+    )
+    assert geo_regions.status_code == 200
+    region_features = geo_regions.json()["features"]
+    expected_vermouth_dos = {
+        w["appellation"]
+        for w in client.get("/api/v1/wines", params={"wine_type": "Vermouth"}).json()
+    }
+    assert {f["properties"]["appellation"] for f in region_features} == (
+        expected_vermouth_dos
+    )
+
+    # Combined country + wine_type filter on layer=all
+    geo_combo = client.get(
+        "/api/v1/atlas/geojson",
+        params={"layer": "all", "country": "España", "wine_type": "Red"},
+    )
+    assert geo_combo.status_code == 200
+    combo_features = geo_combo.json()["features"]
+    winery_feats = [
+        f for f in combo_features if f["properties"]["feature_type"] == "winery"
+    ]
+    region_feats = [
+        f for f in combo_features if f["properties"]["feature_type"] == "region"
+    ]
+    assert len(winery_feats) > 0
+    assert len(region_feats) > 0
+    assert all(f["properties"]["country"] == "España" for f in combo_features)
+    assert all(f["properties"]["wine_type"] == "Red" for f in winery_feats)
+    assert {f["properties"]["appellation"] for f in region_feats} == {
+        f["properties"]["appellation"] for f in winery_feats
+    }
+
+
+def test_atlas_ui_wine_type_selector_controls() -> None:
+    """Verify Atlas & Terroir renders wine type quick-select pill bar and JS wiring."""
+    html = client.get("/").text
+    assert 'id="atlas-wine-type-pills-bar"' in html
+    assert 'id="atlas-selected-type-label"' in html
+    assert "Filtro por Tipo de Vino" in html
+    for wine_type in ("Red", "White", "Sparkling", "Rose", "Fortified", "Vermouth"):
+        assert f'data-wine-type="{wine_type}"' in html
+    assert "async function filterAtlasByWineType(" in html
+    assert 'params.set("wine_type", selectedAtlasWineType)' in html
