@@ -1,12 +1,13 @@
 [project]
 name = "vinum-pulse"
-version = "0.1.0"
+version = "1.0.0rc1"
 description = "Real-Time Sommelier Radar, Gastronomic Pairing Engine, and Cellar Analytics Platform."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115.0",
     "httpx>=0.28.1",
+    "jinja2>=3.1.6",
     "psycopg[binary]>=3.2.0",
     "pydantic>=2.10.0",
     "pydantic-settings>=2.16.2",

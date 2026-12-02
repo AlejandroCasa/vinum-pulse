@@ -88,6 +88,14 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
 
+      - name: Phase 3.6 — Kubernetes Manifest Misconfiguration Scan (Trivy Config)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: "config"
+          scan-ref: "k8s"
+          severity: "CRITICAL,HIGH"
+          exit-code: "1"
+
       # =========================================================================
       # PHASE 4: Supply Chain, Secrets, IaC Policy & API Fuzzing
       # =========================================================================
@@ -103,14 +111,18 @@ jobs:
           format: "cyclonedx-json"
           output-file: "vinum-pulse-sbom.cyclonedx.json"
 
-      - name: Phase 4.3 — Container IaC Policy & Non-Root Enforcement (Conftest / Policy Guard)
+      - name: Phase 4.3 — Container & Kubernetes Non-Root Enforcement (Policy Guard)
         run: |
-          echo "Validating Dockerfile against Zero-Trust non-root container security policies..."
+          echo "Validating Dockerfile and Kubernetes manifests against Zero-Trust non-root security policies..."
           grep -q "USER appuser" Dockerfile
           grep -q "HEALTHCHECK" Dockerfile
           grep -q "10001" Dockerfile
+          grep -q "runAsNonRoot: true" k8s/deployment.yaml
+          grep -q "readOnlyRootFilesystem: true" k8s/deployment.yaml
+          grep -q "allowPrivilegeEscalation: false" k8s/deployment.yaml
+          grep -q "NetworkPolicy" k8s/networkpolicy.yaml
 
       - name: Phase 4.4 — API Schema Contract Validation (Schemathesis / OpenAPI Contract)
         run: |
           echo "Verifying OpenAPI 3.1.0 schema contract integrity and atlas endpoints..."
-          uv run python -c "from app.main import app; schema = app.openapi(); assert '/api/v1/atlas/geojson' in schema['paths']; assert '/api/v1/wines' in schema['paths']; assert '/api/v1/pairings/recommend' in schema['paths']; assert '/api/v1/cellar/analytics' in schema['paths']"
+          uv run python -c "from app.main import app; schema = app.openapi(); assert '/api/v1/atlas/geojson' in schema['paths']; assert '/api/v1/wines' in schema['paths']; assert '/api/v1/pairings/recommend' in schema['paths']; assert '/api/v1/cellar/analytics' in schema['paths']; assert '/api/v1/cellar/export' in schema['paths']; assert '/api/v1/cellar/import' in schema['paths']; assert '/metrics' in schema['paths']"

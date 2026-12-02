@@ -20,6 +20,8 @@ check:
 	uv run xenon --max-absolute B --max-modules A --max-average A app/
 	uvx semgrep scan --config p/python --config p/owasp-top-ten --error app/
 	uv run pytest -v --cov=app --cov-report=term-missing --cov-fail-under=85
+	conftest verify --policy policy
+	conftest test --policy policy k8s/
 	gitleaks detect --no-banner
 	zizmor .github/workflows/
 
