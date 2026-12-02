@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vinum Pulse — Atlas, Sumiller, Veladas &amp; Bodega</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        serif: ['"Instrument Serif"', 'Georgia', 'serif'],
+                        sans: ['"Work Sans"', 'system-ui', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    },
+                    colors: {
+                        cream: '#F7F2E8',
+                        butter: '#EFE7D6',
+                        espresso: '#231B16',
+                        walnut: '#6A5A4F',
+                        bordeaux: '#6B1D28',
+                        brass: '#9C6F38',
+                        sage: '#4F5D47',
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="/static/css/main.css" />
+    <link rel="stylesheet" href="/static/css/print.css" />
+    <style id="dynamic-print-page-style"></style>
+</head>
+<body class="min-h-screen font-sans antialiased text-espresso flex flex-col">
+    <!-- Sticky Editorial App-Shell Header -->
+    <header id="app-header" class="sticky top-0 z-40 bg-cream/95 backdrop-blur-md border-b border-espresso/15 no-print">
+        <div class="max-w-6xl mx-auto px-4 sm:px-8 py-3 space-y-3">
+            <!-- Brand Identity & Global KPI Pills -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <a href="#atlas" onclick="switchTab('atlas'); return false;" class="flex items-center gap-3 group focus:outline-none">
+                    <span class="w-9 h-9 rounded-full bg-bordeaux text-cream flex items-center justify-center shadow-xs group-hover:bg-espresso transition">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M8 22h8M12 15v7M6 3h12l-1.2 6.5a5 5 0 0 1-9.6 0L6 3Z"/>
+                        </svg>
+                    </span>
+                    <div>
+                        <div class="flex items-baseline gap-2.5">
+                            <h1 class="font-serif text-2xl sm:text-3xl tracking-tight text-espresso leading-none">Vinum Pulse</h1>
+                            <span class="hidden sm:inline text-xs font-serif italic text-walnut">Cave &amp; Table</span>
+                        </div>
+                        <p class="text-[11px] font-mono text-walnut/85 hidden md:block">
+                            Atlas Cartográfico, Sumiller Sensorial, Veladas &amp; Bodega Personal
+                        </p>
+                    </div>
+                </a>
+
+                <!-- Global KPI Pills -->
+                <div id="global-kpis" class="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                    <span id="kpi-wines-count" class="px-2.5 py-1 rounded bg-butter border border-espresso/12 text-espresso tabular-nums">
+                        {{ wine_count }} Vinos
+                    </span>
+                    <span id="kpi-regions-count" class="px-2.5 py-1 rounded bg-butter border border-espresso/12 text-bordeaux tabular-nums">
+                        {{ region_count }} D.O.
+                    </span>
+                    <button type="button" id="kpi-cellar-pill" onclick="switchTab('bodega')" class="px-2.5 py-1 rounded bg-cream hover:bg-butter border border-bordeaux/25 text-espresso transition cursor-pointer tabular-nums flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-sage"></span>
+                        <span>Bodega: <strong id="kpi-cellar-bottles">0</strong> bot. · <strong id="kpi-cellar-value">0 €</strong></span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4-Tab Segmented Workspace Navigation Bar -->
+            <nav id="workspace-tablist" role="tablist" aria-label="Espacios de trabajo de Vinum Pulse" class="flex items-center gap-1.5 p-1 rounded bg-butter/85 border border-espresso/12 overflow-x-auto">
+                <button type="button" role="tab" id="tab-btn-atlas" data-tab="atlas" aria-controls="panel-atlas" aria-selected="true" tabindex="0" class="workspace-tab is-active flex-1 min-w-[140px] py-2 px-3.5 rounded-sm text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap">
+                    <span aria-hidden="true">🗺️</span>
+                    <span>Atlas &amp; Terroir</span>
+                </button>
+                <button type="button" role="tab" id="tab-btn-carte" data-tab="carte" aria-controls="panel-carte" aria-selected="false" tabindex="-1" class="workspace-tab text-walnut hover:text-espresso flex-1 min-w-[160px] py-2 px-3.5 rounded-sm text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap">
+                    <span aria-hidden="true">🍷</span>
+                    <span>La Carte &amp; Sommelier</span>
+                </button>
+                <button type="button" role="tab" id="tab-btn-veladas" data-tab="veladas" aria-controls="panel-veladas" aria-selected="false" tabindex="-1" class="workspace-tab text-walnut hover:text-espresso flex-1 min-w-[160px] py-2 px-3.5 rounded-sm text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap">
+                    <span aria-hidden="true">🕯️</span>
+                    <span>Diseñador de Veladas</span>
+                </button>
+                <button type="button" role="tab" id="tab-btn-bodega" data-tab="bodega" aria-controls="panel-bodega" aria-selected="false" tabindex="-1" class="workspace-tab text-walnut hover:text-espresso flex-1 min-w-[140px] py-2 px-3.5 rounded-sm text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap">
+                    <span aria-hidden="true">🍾</span>
+                    <span>Mi Bodega</span>
+                    <span id="tab-badge-bodega" class="px-1.5 py-0.5 text-[10px] rounded-full bg-cream/85 text-bordeaux font-semibold tabular-nums">0</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="max-w-6xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-8 flex-1 space-y-6">
+        <!-- Inline Error Banner -->
+        <div id="error-banner" role="alert" class="hidden border border-bordeaux/30 bg-butter px-4 py-3 rounded text-bordeaux text-sm flex items-center justify-between gap-4 no-print">
+            <span id="error-message">No hay vinos disponibles con estos filtros.</span>
+            <button type="button" onclick="hideError()" class="text-xs font-mono underline underline-offset-4 cursor-pointer">Cerrar</button>
+        </div>
+
+        <!-- ================================================================== -->
+        <!-- TAB 1: ATLAS & TERROIR (#atlas)                                    -->
+        <!-- ================================================================== -->
+        <section id="panel-atlas" role="tabpanel" aria-labelledby="tab-btn-atlas" class="tab-panel space-y-8 no-print">
+            <div id="atlas-section" class="space-y-6">
+                <!-- Section Title & Layer Toggles -->
+                <div class="flex flex-wrap items-end justify-between gap-4 border-b border-espresso/15 pb-4">
+                    <div class="space-y-1">
+                        <div class="text-xs font-mono text-bordeaux uppercase tracking-wider flex items-center gap-2">
+                            <span class="inline-block w-2 h-2 rounded-full bg-bordeaux"></span>
+                            Geografía &amp; Terroir Europeo
+                        </div>
+                        <h2 class="font-serif text-3xl sm:text-4xl text-espresso tracking-tight">
+                            Atlas Cartográfico de Terroirs &amp; Bodegas D.O.
+                        </h2>
+                        <p class="font-serif italic text-base text-walnut">
+                            {{ region_count }} Denominaciones de Origen y {{ wine_count }} bodegas emblemáticas en {{ country_count }} países
+                        </p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <!-- Layer Toggles (wineries / regions / all) -->
+                        <div id="atlas-layer-bar" role="group" aria-label="Capas del mapa" class="inline-flex rounded border border-espresso/15 bg-butter/60 p-0.5 text-[11px] font-mono">
+                            <button type="button" data-layer="wineries" class="atlas-layer-btn is-active px-2.5 py-1 rounded-xs cursor-pointer">Bodegas</button>
+                            <button type="button" data-layer="regions" class="atlas-layer-btn px-2.5 py-1 rounded-xs text-walnut hover:text-espresso cursor-pointer">Regiones D.O.</button>
+                            <button type="button" data-layer="all" class="atlas-layer-btn px-2.5 py-1 rounded-xs text-walnut hover:text-espresso cursor-pointer">Todo</button>
+                        </div>
+                        <span id="atlas-status-badge" class="px-3 py-1.5 text-xs font-mono rounded bg-butter text-bordeaux border border-bordeaux/20 tabular-nums">
+                            {{ region_count }} Regiones · {{ wine_count }} Bodegas
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Country Quick-Select Pill Bar (European Atlas) -->
+                <div class="space-y-2">
+                    <div class="flex justify-between items-center text-xs font-mono text-walnut">
+                        <span>Atlas Vitivinícola Europeo · Selección de País</span>
+                        <span id="atlas-selected-country-label" class="text-bordeaux font-medium">Europa ({{ country_count }} Países)</span>
+                    </div>
+                    <div id="country-pills-bar" role="group" aria-label="Filtro de país del atlas" class="flex flex-wrap gap-2 text-xs font-mono">
+                        <button type="button" data-country="" class="country-pill do-pill px-3 py-1.5 rounded-sm is-active cursor-pointer">Todos (Europa)</button>
+                        <button type="button" data-country="España" class="country-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">España</button>
+                        <button type="button" data-country="Francia" class="country-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Francia</button>
+                        <button type="button" data-country="Italia" class="country-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Italia</button>
+                        <button type="button" data-country="Inglaterra" class="country-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Inglaterra</button>
+                    </div>
+                </div>
+
+                <!-- Wine Type Quick-Select Pill Bar -->
+                <div class="space-y-2">
+                    <div class="flex justify-between items-center text-xs font-mono text-walnut">
+                        <span>Filtro por Tipo de Vino</span>
+                        <span id="atlas-selected-type-label" class="text-bordeaux font-medium">Todos los tipos</span>
+                    </div>
+                    <div id="atlas-wine-type-pills-bar" role="group" aria-label="Filtro de tipo de vino del atlas" class="flex flex-wrap gap-2 text-xs font-mono">
+                        <button type="button" data-wine-type="" class="atlas-type-pill do-pill px-3 py-1.5 rounded-sm is-active cursor-pointer">Todos</button>
+                        <button type="button" data-wine-type="Red" class="atlas-type-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Tinto</button>
+                        <button type="button" data-wine-type="White" class="atlas-type-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Blanco</button>
+                        <button type="button" data-wine-type="Sparkling" class="atlas-type-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Espumoso</button>
+                        <button type="button" data-wine-type="Rose" class="atlas-type-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Rosado</button>
+                        <button type="button" data-wine-type="Fortified" class="atlas-type-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Generoso</button>
+                        <button type="button" data-wine-type="Vermouth" class="atlas-type-pill do-pill px-3 py-1.5 rounded-sm cursor-pointer">Vermut</button>
+                    </div>
+                </div>
+
+                <!-- D.O. Quick-Select Pill Bar -->
+                <div class="space-y-2">
+                    <div class="flex justify-between items-center text-xs font-mono text-walnut">
+                        <span>Filtro por Denominación / AOC / DOCG / PDO</span>
+                        <span id="atlas-selected-do-label" class="text-bordeaux font-medium">Todas las regiones</span>
+                    </div>
+                    <div id="do-pills-bar" class="flex flex-wrap gap-2 text-xs font-mono">
+                        <button type="button" data-do="" class="do-pill px-3 py-1.5 rounded-sm is-active cursor-pointer">Todas ({{ region_count }} Regiones)</button>
+                    </div>
+                </div>
+
+                <!-- Asymmetric Map (7 cols) & Terroir Inspector (5 cols) -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                    <!-- Map Column -->
+                    <div class="lg:col-span-7 space-y-3">
+                        <div class="relative w-full h-[460px] rounded border border-espresso/15 overflow-hidden bg-[#FAF6EE] shadow-xs">
+                            <div id="atlas-map" class="w-full h-full z-10"></div>
+                            <!-- Deterministic SVG Fallback -->
+                            <div id="atlas-svg-fallback" class="hidden absolute inset-0 w-full h-full bg-[#FAF6EE] p-4 flex-col justify-between gap-2 z-20 overflow-hidden">
+                                <div class="flex justify-between items-center text-xs font-mono text-walnut border-b border-espresso/10 pb-2 shrink-0">
+                                    <span class="flex items-center gap-1.5">
+                                        <span class="w-2 h-2 rounded-full bg-sage"></span>
+                                        Atlas Vectorial Europeo (SVG Offline)
+                                    </span>
+                                    <span id="svg-fallback-counter" class="text-bordeaux font-medium tabular-nums">{{ region_count }} Regiones · {{ wine_count }} Bodegas</span>
+                                </div>
+                                <div id="svg-map-canvas" class="w-full flex-1 min-h-0 flex items-center justify-center"></div>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap justify-between items-center text-[11px] font-mono text-walnut px-1 gap-2">
+                            <div id="atlas-basemap-bar" role="group" aria-label="Proveedor cartográfico" class="inline-flex rounded border border-espresso/15 bg-butter/60 p-0.5 text-[10px] font-mono">
+                                <button type="button" data-basemap="osm-editorial" title="OpenStreetMap Editorial (Zero-Key Open Source)" aria-label="OpenStreetMap Editorial (Zero-Key Open Source)" class="atlas-basemap-btn is-active px-2 py-0.5 rounded-xs cursor-pointer">OSM Editorial</button>
+                                <button type="button" data-basemap="ign-espana" title="IGN España (CC-BY 4.0 Open Source)" aria-label="IGN España (CC-BY 4.0 Open Source)" class="atlas-basemap-btn px-2 py-0.5 rounded-xs text-walnut hover:text-espresso cursor-pointer">IGN España</button>
+                                <button type="button" data-basemap="svg-offline" title="Atlas Vectorial SVG Offline" aria-label="Atlas Vectorial SVG Offline" class="atlas-basemap-btn px-2 py-0.5 rounded-xs text-walnut hover:text-espresso cursor-pointer">SVG Offline</button>
+                            </div>
+                        </div>
+                        <p class="text-[11px] font-mono text-walnut/80 px-1">
+                            Haz clic en un marcador para inspeccionar el terroir y actualizar el Radar Sensorial 5D.
+                        </p>
+                    </div>
+
+                    <!-- Terroir & Climate Inspector -->
+                    <aside id="terroir-card" class="lg:col-span-5 bg-butter/60 border border-espresso/12 rounded p-6 space-y-5">
+                        <div class="border-b border-espresso/15 pb-4 space-y-1.5">
+                            <div class="flex justify-between items-baseline">
+                                <span id="terroir-community" class="text-xs font-mono text-bordeaux uppercase tracking-wider">La Rioja</span>
+                                <span id="terroir-altitude" class="text-xs font-mono text-walnut tabular-nums">580 m altitud</span>
+                            </div>
+                            <h3 id="terroir-do-name" class="font-serif text-2xl sm:text-3xl text-espresso leading-tight">D.O.Ca. Rioja</h3>
+                            <p id="terroir-tagline" class="text-xs text-walnut leading-relaxed italic">
+                                Cuna histórica del roble y la elegancia clásica de guarda española.
+                            </p>
+                        </div>
+
+                        <dl class="space-y-2.5 text-xs">
+                            <div class="flex justify-between items-baseline border-b border-espresso/8 pb-1.5">
+                                <dt class="font-mono text-walnut">Clima</dt>
+                                <dd id="terroir-climate" class="font-medium text-espresso text-right max-w-[65%]">Continental templado</dd>
+                            </div>
+                            <div class="flex justify-between items-baseline border-b border-espresso/8 pb-1.5">
+                                <dt class="font-mono text-walnut">Suelo</dt>
+                                <dd id="terroir-soil" class="font-medium text-espresso text-right max-w-[65%]">Arcilloso-calcáreo</dd>
+                            </div>
+                            <div class="flex justify-between items-baseline border-b border-espresso/8 pb-1.5">
+                                <dt class="font-mono text-walnut">Uva Emblema</dt>
+                                <dd id="terroir-grape" class="font-medium text-bordeaux text-right max-w-[65%]">Tempranillo, Garnacha</dd>
+                            </div>
+                            <div class="flex justify-between items-baseline border-b border-espresso/8 pb-1.5">
+                                <dt class="font-mono text-walnut">Bodega Activa</dt>
+                                <dd id="terroir-winery" class="font-medium text-espresso text-right max-w-[65%]">La Rioja Alta, S.A.</dd>
+                            </div>
+                            <div class="flex justify-between items-baseline border-b border-espresso/8 pb-1.5">
+                                <dt class="font-mono text-walnut">Vino Destacado</dt>
+                                <dd id="terroir-wine-name" class="font-serif text-sm text-espresso text-right max-w-[65%]">Viña Ardanza Reserva</dd>
+                            </div>
+                        </dl>
+
+                        <div class="space-y-2 pt-1">
+                            <div class="flex justify-between items-baseline">
+                                <h4 class="font-serif italic text-sm text-walnut">Bodegas en esta D.O.</h4>
+                                <span id="terroir-winery-count" class="text-[11px] font-mono text-walnut">3 bodegas</span>
+                            </div>
+                            <div id="terroir-wineries-list" class="space-y-1.5 max-h-[140px] overflow-y-auto pr-1"></div>
+                        </div>
+
+                        <!-- Contextual Bridges from Atlas -->
+                        <div class="pt-2 border-t border-espresso/12 space-y-2.5">
+                            <button type="button" id="btn-sync-radar" class="w-full py-2.5 px-4 bg-bordeaux text-cream text-xs font-mono uppercase tracking-wider rounded hover:bg-bordeaux/90 transition shadow-xs cursor-pointer">
+                                Proyectar Perfil en Radar 5D
+                            </button>
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <button type="button" id="btn-atlas-to-carte" class="py-2 px-3 bg-cream hover:bg-butter text-espresso border border-espresso/20 text-xs font-mono rounded transition cursor-pointer flex items-center justify-center gap-1">
+                                    <span>Ver en La Carte →</span>
+                                </button>
+                                <button type="button" id="btn-atlas-to-bodega" class="py-2 px-3 bg-cream hover:bg-butter text-bordeaux border border-bordeaux/30 text-xs font-mono rounded transition cursor-pointer flex items-center justify-center gap-1 font-medium">
+                                    <span>+ Bodega</span>
+                                </button>
+                            </div>
+                        </div>
+                    </aside>
+                </div>
+
+                <!-- 5-Axis Sensory Radar Comparison Panel (Integrated in Tab 1) -->
+                <div id="atlas-radar-panel" class="bg-butter/45 border border-espresso/15 rounded p-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                    <div class="lg:col-span-5 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-mono text-bordeaux uppercase tracking-wider">Radar Sensorial 5D · Comparativa Terroir</span>
+                            <span id="atlas-radar-score" class="px-2.5 py-0.5 text-xs font-mono rounded bg-sage/15 text-sage border border-sage/30 tabular-nums font-medium">
+                                92.0% afinidad
+                            </span>
+                        </div>
+                        <h3 id="atlas-radar-title" class="font-serif text-2xl sm:text-3xl text-espresso leading-tight">
+                            Viña Ardanza Reserva
+                        </h3>
+                        <p id="atlas-radar-subtitle" class="text-xs font-mono text-walnut">
+                            La Rioja Alta, S.A. · D.O.Ca. Rioja · 34.00 €
+                        </p>
+                        <p id="atlas-radar-notes" class="font-serif italic text-sm text-walnut leading-relaxed">
+                            Selecciona una bodega o región en el mapa para comparar su huella de Cuerpo, Acidez, Taninos, Fruta y Madera frente al plato de referencia.
+                        </p>
+
+                        <!-- Reference Dish selector for live radar overlay -->
+                        <div class="pt-2 space-y-1.5">
+                            <label for="atlas-radar-dish-select" class="block text-[11px] font-mono text-walnut uppercase tracking-wide">
+                                Comparar contra plato de La Carte
+                            </label>
+                            <select id="atlas-radar-dish-select" class="w-full bg-cream border border-espresso/20 rounded p-2 text-xs font-sans text-espresso focus:border-bordeaux focus:ring-0">
+                            </select>
+                        </div>
+
+                        <!-- 5-Axis Numeric Strip -->
+                        <div id="atlas-sensory-bars" class="grid grid-cols-5 gap-2 pt-2 text-center font-mono">
+                            <div class="bg-cream border border-espresso/10 rounded py-1.5 px-1">
+                                <div class="text-[10px] text-walnut">Cuerpo</div>
+                                <div id="atlas-val-body" class="text-xs font-semibold text-espresso tabular-nums">7.5</div>
+                            </div>
+                            <div class="bg-cream border border-espresso/10 rounded py-1.5 px-1">
+                                <div class="text-[10px] text-walnut">Acidez</div>
+                                <div id="atlas-val-acidity" class="text-xs font-semibold text-espresso tabular-nums">7.0</div>
+                            </div>
+                            <div class="bg-cream border border-espresso/10 rounded py-1.5 px-1">
+                                <div class="text-[10px] text-walnut">Taninos</div>
+                                <div id="atlas-val-tannins" class="text-xs font-semibold text-espresso tabular-nums">7.5</div>
+                            </div>
+                            <div class="bg-cream border border-espresso/10 rounded py-1.5 px-1">
+                                <div class="text-[10px] text-walnut">Fruta</div>
+                                <div id="atlas-val-fruit" class="text-xs font-semibold text-espresso tabular-nums">7.5</div>
+                            </div>
+                            <div class="bg-cream border border-espresso/10 rounded py-1.5 px-1">
+                                <div class="text-[10px] text-walnut">Madera</div>
+                                <div id="atlas-val-oak" class="text-xs font-semibold text-espresso tabular-nums">8.0</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-7 flex flex-col items-center justify-center space-y-2">
+                        <div class="relative w-full max-w-[300px] aspect-square">
+                            <canvas id="atlasRadarChart"></canvas>
+                        </div>
+                        <div class="flex justify-center gap-5 text-[11px] font-mono text-walnut">
+                            <span class="flex items-center gap-1.5">
+                                <span class="w-2.5 h-2.5 rounded-full bg-bordeaux"></span> Terroir / Vino Activo
+                            </span>
+                            <span class="flex items-center gap-1.5">
+                                <span class="w-2.5 h-2.5 rounded-full bg-brass"></span> Demanda del Plato
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================== -->
+        <!-- TAB 2: LA CARTE & SOMMELIER (#carte)                               -->
+        <!-- ================================================================== -->
+        <section id="panel-carte" role="tabpanel" aria-labelledby="tab-btn-carte" class="tab-panel hidden space-y-12 no-print">
+            <!-- Instant Dish-to-Wine Pairing Workbench -->
+            <div class="menu-frame py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+                <!-- Left: La Carte & Cellar Preferences (5 cols) -->
+                <aside class="lg:col-span-5 space-y-8">
+                    <!-- La Carte Collapsible Section -->
+                    <section class="space-y-4">
+                        <div class="flex justify-between items-baseline border-b border-espresso/15 pb-2.5">
+                            <h2 class="font-serif text-2xl text-espresso">La Carte</h2>
+                            <span id="dish-counter" class="text-xs font-serif italic text-walnut">Cargando carta...</span>
+                        </div>
+
+                        <!-- Active Dish Summary Chip -->
+                        <div id="active-dish-chip" class="bg-butter/70 border border-espresso/12 rounded p-3.5 space-y-2 transition-all">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="inline-block w-2 h-2 rounded-full bg-bordeaux"></span>
+                                    <span class="text-[10px] font-mono uppercase tracking-wider text-bordeaux font-semibold">Plato seleccionado</span>
+                                    <span id="active-dish-category" class="text-[10px] font-mono px-2 py-0.5 rounded bg-cream border border-espresso/10 text-walnut">Carnes y Caza</span>
+                                </div>
+                                <button type="button" id="btn-expand-carte" class="text-xs font-mono text-bordeaux hover:underline flex items-center gap-1 cursor-pointer">
+                                    <span>Cambiar plato</span> <span id="btn-expand-carte-chevron">▾</span>
+                                </button>
+                            </div>
+                            <div class="flex items-baseline justify-between gap-3">
+                                <h3 id="active-dish-name" class="font-serif text-lg text-bordeaux font-medium">Chuletón de vaca vieja a la brasa</h3>
+                            </div>
+                            <p id="active-dish-desc" class="text-xs text-walnut/90 line-clamp-1 italic">Corte de lomo alto madurado 45 días asado con leña de encina.</p>
+                        </div>
+
+                        <!-- Accordion container for dishes (#dish-grid) -->
+                        <div id="dish-grid" class="space-y-2"></div>
+                    </section>
+
+                    <!-- En Bodega: Budget and Style Filters -->
+                    <section class="space-y-6 pt-2">
+                        <h2 class="font-serif text-2xl text-espresso border-b border-espresso/15 pb-2.5">Preferencias de Maridaje</h2>
+
+                        <div class="space-y-3">
+                            <div class="flex justify-between items-baseline">
+                                <label for="budget-slider" class="text-sm text-walnut">Presupuesto por botella</label>
+                                <span id="budget-value" class="font-mono text-base text-bordeaux tabular-nums">50 €</span>
+                            </div>
+                            <input id="budget-slider" type="range" min="15" max="80" step="5" value="50" class="w-full cursor-pointer">
+                            <div class="flex justify-between text-[11px] font-mono text-walnut/80">
+                                <span>15 €</span>
+                                <span>45 €</span>
+                                <span>80 €</span>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2.5">
+                            <span class="block text-sm text-walnut">Estilo</span>
+                            <div class="flex flex-wrap gap-x-5 gap-y-2 border-b border-espresso/10 pb-1" id="type-selector">
+                                <button type="button" data-type="" class="style-tab pb-1.5 text-sm font-medium border-b-2 border-bordeaux text-bordeaux cursor-pointer">Todos</button>
+                                <button type="button" data-type="Red" class="style-tab pb-1.5 text-sm border-b-2 border-transparent text-walnut hover:text-espresso cursor-pointer">Tinto</button>
+                                <button type="button" data-type="White" class="style-tab pb-1.5 text-sm border-b-2 border-transparent text-walnut hover:text-espresso cursor-pointer">Blanco</button>
+                                <button type="button" data-type="Sparkling" class="style-tab pb-1.5 text-sm border-b-2 border-transparent text-walnut hover:text-espresso cursor-pointer">Espumoso</button>
+                                <button type="button" data-type="Fortified" class="style-tab pb-1.5 text-sm border-b-2 border-transparent text-walnut hover:text-espresso cursor-pointer">Generoso</button>
+                                <button type="button" data-type="Vermouth" class="style-tab pb-1.5 text-sm border-b-2 border-transparent text-walnut hover:text-espresso cursor-pointer">Vermut</button>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2.5">
+                            <span class="block text-sm text-walnut">País de Origen</span>
+                            <div class="flex flex-wrap gap-x-5 gap-y-2 border-b border-espresso/10 pb-1" id="country-selector" role="group" aria-label="País preferido de maridaje">
+                                <button type="button" data-country="" class="pairing-country-tab pb-1.5 text-sm font-medium border-b-2 border-bordeaux text-bordeaux cursor-pointer">Todos</button>
+                                <button type="button" data-country="España" class="pairing-country-tab pb-1.5 text-sm border-b-2 border-transparent text-walnut hover:text-espresso cursor-pointer">España</button>
+                                <button type="button" data-country="Francia" class="pairing-country-tab pb-1.5 text-sm border-b-2 border-transparent text-walnut hover:text-espresso cursor-pointer">Francia</button>
+                                <button type="button" data-country="Italia" class="pairing-country-tab pb-1.5 text-sm border-b-2 border-transparent text-walnut hover:text-espresso cursor-pointer">Italia</button>
+                                <button type="button" data-country="Inglaterra" class="pairing-country-tab pb-1.5 text-sm border-b-2 border-transparent text-walnut hover:text-espresso cursor-pointer">Inglaterra</button>
+                            </div>
+                        </div>
+                    </section>
+                </aside>
+
+                <!-- Right: Le Choix du Sommelier (7 cols) -->
+                <section id="results-section" class="lg:col-span-7 lg:border-l lg:border-espresso/12 lg:pl-10 space-y-6">
+                    <div id="res-fallback-note" class="hidden px-3.5 py-2 rounded bg-butter/80 border border-brass/35 text-xs font-mono text-walnut"></div>
+                    <div id="res-recipe-link-wrap" class="hidden flex items-center justify-between gap-2 px-3.5 py-2 rounded bg-butter/60 border border-espresso/12 text-xs font-mono">
+                        <span class="text-walnut">Receta vinculada en Mise en Place MD</span>
+                        <a id="res-recipe-link" href="#" target="_blank" rel="noopener noreferrer" class="text-bordeaux hover:underline font-medium">Abrir receta paso a paso →</a>
+                    </div>
+                    <!-- Wine Header -->
+                    <div class="flex flex-wrap justify-between items-baseline gap-4 border-b border-espresso/15 pb-5">
+                        <div class="space-y-1">
+                            <div class="text-xs font-mono text-walnut flex items-center gap-2">
+                                <span id="res-appellation" class="text-bordeaux uppercase tracking-wider">D.O.Ca. Rioja</span>
+                                <span aria-hidden="true">·</span>
+                                <span id="res-vintage" class="tabular-nums">Añada 2017</span>
+                            </div>
+                            <h3 id="res-name" class="font-serif text-3xl sm:text-4xl text-espresso leading-tight">Viña Ardanza Reserva</h3>
+                            <p id="res-winery" class="font-serif italic text-lg text-walnut">La Rioja Alta, S.A.</p>
+                        </div>
+                        <div class="text-right space-y-1">
+                            <div id="res-price" class="font-mono text-2xl text-espresso tabular-nums">34.00 €</div>
+                            <div class="text-xs font-mono text-sage tabular-nums">
+                                <span id="res-score">96.5%</span> afinidad
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Contextual Bridge Action Bar on Pairing Recommendation -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 bg-butter/55 border border-espresso/12 rounded px-4 py-2.5">
+                        <div class="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-walnut">
+                            <span>Servicio <strong id="res-temp" class="font-medium text-espresso tabular-nums">17 °C</strong></span>
+                            <span>Decantación <strong id="res-decant" class="font-medium text-espresso tabular-nums">30 min</strong></span>
+                            <span>Copa <strong id="res-glass" class="font-medium text-espresso">Burdeos</strong></span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="btn-pairing-add-cellar" class="px-3 py-1.5 bg-bordeaux text-cream text-[11px] font-mono rounded hover:bg-bordeaux/90 transition cursor-pointer">
+                                + Añadir a Bodega
+                            </button>
+                            <button type="button" id="btn-pairing-plan-velada" class="px-3 py-1.5 bg-cream hover:bg-butter text-espresso border border-espresso/20 text-[11px] font-mono rounded transition cursor-pointer">
+                                Planificar Velada →
+                            </button>
+                            <button type="button" id="btn-pairing-view-atlas" class="px-2.5 py-1.5 bg-transparent hover:bg-butter text-walnut hover:text-espresso border border-espresso/15 text-[11px] font-mono rounded transition cursor-pointer">
+                                Ver en Atlas
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Editorial Bottle Visual, Wine Hook & Radar -->
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-6 items-center">
+                        <!-- Col 1: Editorial Bottle & Label Visual -->
+                        <div class="sm:col-span-3 flex flex-col items-center justify-center">
+                            <div id="res-bottle-visual" class="relative w-full max-w-[130px] flex flex-col items-center">
+                                <img id="res-bottle-img" src="" alt="Botella de vino" class="hidden max-h-[220px] object-contain drop-shadow">
+                                <div id="res-bottle-svg-container" class="w-full flex justify-center"></div>
+                                <span id="res-bottle-badge" class="mt-2 text-[10px] font-mono px-2 py-0.5 rounded bg-butter border border-espresso/15 text-bordeaux font-medium text-center">
+                                    Botella Bordelesa
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Col 2: Wine Hook, Explanation & Tasting Notes Expansion -->
+                        <div class="sm:col-span-5 space-y-4">
+                            <p id="res-tagline" class="font-serif italic text-xl text-bordeaux leading-snug">
+                                Elegancia clásica riojana de taninos sedosos y crianza pausada en roble americano.
+                            </p>
+                            <p id="res-explanation" class="text-xs sm:text-sm text-espresso/90 leading-relaxed">
+                                Cargando análisis sensorial...
+                            </p>
+                            <div class="pt-1">
+                                <button type="button" id="btn-toggle-tasting-notes" aria-expanded="false" class="group inline-flex items-center gap-1.5 text-xs font-mono text-walnut hover:text-bordeaux py-1.5 px-3 rounded bg-butter/60 hover:bg-butter border border-espresso/10 transition cursor-pointer">
+                                    <span id="btn-toggle-tasting-notes-label">Ver notas de cata completas del sumiller</span>
+                                    <span id="btn-toggle-tasting-notes-icon" class="text-bordeaux transition-transform duration-200">▾</span>
+                                </button>
+                                <blockquote id="res-notes-panel" class="hidden mt-2.5 border-l-2 border-bordeaux pl-3 py-1.5 bg-butter/30 rounded-r transition-all duration-300">
+                                    <p id="res-notes" class="font-serif italic text-sm sm:text-base text-walnut leading-relaxed">
+                                        Cargando descriptores...
+                                    </p>
+                                </blockquote>
+                            </div>
+                        </div>
+
+                        <!-- Col 3: 5D Radar Chart -->
+                        <div class="sm:col-span-4 space-y-2">
+                            <div class="relative w-full aspect-square max-w-[220px] mx-auto">
+                                <canvas id="radarChart"></canvas>
+                            </div>
+                            <div class="flex justify-center gap-4 text-[10px] font-mono text-walnut">
+                                <span class="flex items-center gap-1">
+                                    <span class="w-2 h-2 rounded-full bg-bordeaux"></span> Vino
+                                </span>
+                                <span class="flex items-center gap-1">
+                                    <span class="w-2 h-2 rounded-full bg-brass"></span> Plato
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Cellar Alternatives -->
+                    <div class="space-y-3 pt-4 border-t border-espresso/12">
+                        <h4 class="font-serif italic text-lg text-walnut">Otras botellas recomendadas</h4>
+                        <div id="res-alternatives" class="divide-y divide-espresso/10"></div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Full Searchable, Paginated & Groupable European Wine Catalog -->
+            <section id="catalog-section" class="space-y-5">
+                <div class="flex flex-wrap items-end justify-between gap-4 border-b border-espresso/15 pb-4">
+                    <div class="space-y-1">
+                        <div class="text-xs font-mono text-bordeaux uppercase tracking-wider">Catálogo Completo · {{ region_count }} D.O. · {{ country_count }} Países</div>
+                        <h2 class="font-serif text-3xl text-espresso tracking-tight">Carta Europea de Referencia</h2>
+                        <p class="font-serif italic text-sm text-walnut">
+                            Explora, filtra por país, denominación, estilo o rango de precio, y navega por páginas o agrupaciones con agilidad
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span id="catalog-count-label" class="text-xs font-mono text-walnut tabular-nums">{{ wine_count }} vinos</span>
+                        <button type="button" id="btn-open-add-wine-modal" class="px-3 py-1.5 bg-bordeaux text-cream text-[11px] font-mono uppercase tracking-wider rounded hover:bg-bordeaux/90 transition shadow-2xs cursor-pointer">
+                            + Añadir Vino
+                        </button>
+                        <button type="button" id="btn-catalog-reset" class="hidden text-xs font-mono text-bordeaux underline underline-offset-4 cursor-pointer">
+                            Limpiar filtros
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Scalable Multi-Facet Filter & Organization Workbench -->
+                <div class="bg-butter/50 border border-espresso/12 rounded p-4 space-y-3.5">
+                    <!-- Row 1: Search, Country, Appellation, Price Band -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                        <div class="md:col-span-4">
+                            <label for="catalog-search-input" class="sr-only">Buscar vino o bodega</label>
+                            <input id="catalog-search-input" type="search" placeholder="Buscar vino, bodega, país, D.O. o nota..." class="w-full bg-cream border border-espresso/20 rounded px-3 py-2 text-sm text-espresso placeholder:text-walnut/60 focus:border-bordeaux focus:ring-0">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label for="catalog-country-filter" class="sr-only">Filtrar por País</label>
+                            <select id="catalog-country-filter" class="w-full bg-cream border border-espresso/20 rounded px-3 py-2 text-sm text-espresso focus:border-bordeaux focus:ring-0">
+                                <option value="">Todos los países ({{ country_count }})</option>
+                            </select>
+                        </div>
+                        <div class="md:col-span-4">
+                            <label for="catalog-do-filter" class="sr-only">Filtrar por Denominación</label>
+                            <select id="catalog-do-filter" class="w-full bg-cream border border-espresso/20 rounded px-3 py-2 text-sm text-espresso focus:border-bordeaux focus:ring-0">
+                                <option value="">Todas las Denominaciones ({{ region_count }})</option>
+                            </select>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label for="catalog-price-filter" class="sr-only">Filtrar por rango de precio</label>
+                            <select id="catalog-price-filter" class="w-full bg-cream border border-espresso/20 rounded px-3 py-2 text-sm text-espresso focus:border-bordeaux focus:ring-0">
+                                <option value="">Todos los precios</option>
+                                <option value="0-20">Hasta 20 €</option>
+                                <option value="20-45">20 € - 45 €</option>
+                                <option value="45-90">45 € - 90 €</option>
+                                <option value="90+">Más de 90 €</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Row 2: Type Facet Pills + Sort, Grouping, View Mode, Page Size -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                        <div id="catalog-type-filter" class="flex flex-wrap gap-1.5 text-xs font-mono">
+                            <button type="button" data-type="" class="catalog-type-pill is-active px-2.5 py-1 rounded border border-espresso/15 cursor-pointer">Todos</button>
+                            <button type="button" data-type="Red" class="catalog-type-pill px-2.5 py-1 rounded border border-espresso/15 bg-cream text-walnut hover:text-espresso cursor-pointer">Tinto</button>
+                            <button type="button" data-type="White" class="catalog-type-pill px-2.5 py-1 rounded border border-espresso/15 bg-cream text-walnut hover:text-espresso cursor-pointer">Blanco</button>
+                            <button type="button" data-type="Sparkling" class="catalog-type-pill px-2.5 py-1 rounded border border-espresso/15 bg-cream text-walnut hover:text-espresso cursor-pointer">Espumoso</button>
+                            <button type="button" data-type="Rose" class="catalog-type-pill px-2.5 py-1 rounded border border-espresso/15 bg-cream text-walnut hover:text-espresso cursor-pointer">Rosado</button>
+                            <button type="button" data-type="Fortified" class="catalog-type-pill px-2.5 py-1 rounded border border-espresso/15 bg-cream text-walnut hover:text-espresso cursor-pointer">Generoso</button>
+                            <button type="button" data-type="Vermouth" class="catalog-type-pill px-2.5 py-1 rounded border border-espresso/15 bg-cream text-walnut hover:text-espresso cursor-pointer">Vermut</button>
+                        </div>
+
+                        <div id="catalog-view-controls" class="flex flex-wrap items-center gap-2 text-xs font-mono">
+                            <label for="catalog-sort-select" class="sr-only">Ordenar catálogo</label>
+                            <select id="catalog-sort-select" class="bg-cream border border-espresso/20 rounded px-2.5 py-1 text-xs font-sans text-espresso focus:border-bordeaux focus:ring-0">
+                                <option value="price-asc">Precio: menor a mayor</option>
+                                <option value="price-desc">Precio: mayor a menor</option>
+                                <option value="vintage-desc">Añada más reciente</option>
+                                <option value="name-asc">Nombre (A-Z)</option>
+                                <option value="country-do">País y D.O.</option>
+                            </select>
+
+                            <label for="catalog-group-select" class="sr-only">Agrupar catálogo</label>
+                            <select id="catalog-group-select" class="bg-cream border border-espresso/20 rounded px-2.5 py-1 text-xs font-sans text-espresso focus:border-bordeaux focus:ring-0">
+                                <option value="none">Vista Paginada</option>
+                                <option value="country">Agrupar por País</option>
+                                <option value="appellation">Agrupar por D.O.</option>
+                            </select>
+
+                            <label for="catalog-page-size" class="sr-only">Referencias por página</label>
+                            <select id="catalog-page-size" class="bg-cream border border-espresso/20 rounded px-2 py-1 text-xs font-mono text-espresso focus:border-bordeaux focus:ring-0">
+                                <option value="12">12 / pág</option>
+                                <option value="24">24 / pág</option>
+                                <option value="48">48 / pág</option>
+                            </select>
+
+                            <div role="group" aria-label="Modo de visualización del catálogo" class="inline-flex rounded border border-espresso/15 bg-cream p-0.5 text-[11px]">
+                                <button type="button" data-view="cards" class="catalog-view-btn is-active px-2 py-0.5 rounded-xs cursor-pointer">Tarjetas</button>
+                                <button type="button" data-view="compact" class="catalog-view-btn px-2 py-0.5 rounded-xs text-walnut hover:text-espresso cursor-pointer">Lista</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Active Filter Chips Strip -->
+                    <div id="catalog-active-chips" class="hidden flex-wrap items-center gap-2 pt-1 border-t border-espresso/10 text-[11px] font-mono"></div>
+                </div>
+
+                <!-- Group Bulk Expand/Collapse Controls (visible in grouped mode) -->
+                <div id="catalog-group-toolbar" class="hidden flex-wrap items-center justify-between gap-2 text-xs font-mono text-walnut px-1">
+                    <span id="catalog-group-summary" class="tabular-nums"></span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="btn-catalog-expand-all" class="px-2.5 py-1 rounded border border-espresso/15 bg-butter/60 hover:bg-butter text-espresso cursor-pointer">Expandir todo</button>
+                        <button type="button" id="btn-catalog-collapse-all" class="px-2.5 py-1 rounded border border-espresso/15 bg-butter/60 hover:bg-butter text-espresso cursor-pointer">Colapsar todo</button>
+                    </div>
+                </div>
+
+                <!-- Tasting Cards / Compact List / Grouped Container -->
+                <div id="catalog-wines-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+
+                <!-- Scalable Pagination Bar -->
+                <nav id="catalog-pagination" aria-label="Paginación del catálogo" class="hidden flex-wrap items-center justify-between gap-3 pt-3 border-t border-espresso/12 text-xs font-mono text-walnut"></nav>
+            </section>
+        </section>
+
+        <!-- ================================================================== -->
+        <!-- TAB 3: DISEÑADOR DE VELADAS (#veladas)                             -->
+        <!-- ================================================================== -->
+        <section id="panel-veladas" role="tabpanel" aria-labelledby="tab-btn-veladas" class="tab-panel hidden space-y-8">
+            <div id="evening-planner-section" class="space-y-8">
+                <div class="text-center max-w-2xl mx-auto space-y-2 no-print">
+                    <div class="flex items-center justify-center gap-3 text-bordeaux">
+                        <span class="h-px w-8 bg-espresso/20"></span>
+                        <span class="text-xs font-mono uppercase tracking-wider text-bordeaux">Progresión Enológica</span>
+                        <span class="h-px w-8 bg-espresso/20"></span>
+                    </div>
+                    <h2 class="font-serif text-3xl sm:text-4xl text-espresso tracking-tight">
+                        Diseñador Interactivo de Veladas &amp; Carta de Sumiller Imprimible
+                    </h2>
+                    <p class="font-serif italic text-base text-walnut">
+                        Planifica un menú flexible de 3 a 7 pases con progresión enológica óptima, guía de nevera/descorche sin tecnicismos y carta lista para tus invitados
+                    </p>
+                </div>
+
+                <!-- Paso 1: Elegir la Ocasión (#occasion-selector) -->
+                <div class="space-y-3 no-print">
+                    <div class="flex items-center justify-between text-xs font-mono text-walnut border-b border-espresso/10 pb-2">
+                        <span>Paso 1 · Elige la Ocasión</span>
+                        <span id="selected-occasion-label" class="text-bordeaux font-medium">Cena Romántica</span>
+                    </div>
+                    <div id="occasion-selector" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <button type="button" data-occasion="Cena Romántica" class="occasion-btn is-active text-left p-4 rounded border border-bordeaux bg-butter/90 hover:bg-butter transition cursor-pointer">
+                            <div class="text-lg mb-1">🕯️</div>
+                            <div class="font-serif text-lg text-espresso font-medium">Cena Romántica</div>
+                            <p class="text-xs text-walnut mt-1">Elegancia, sutiles matices y conversación pausada.</p>
+                        </button>
+                        <button type="button" data-occasion="Barbacoa con Amigos" class="occasion-btn text-left p-4 rounded border border-espresso/12 bg-cream hover:bg-butter transition cursor-pointer">
+                            <div class="text-lg mb-1">🥩</div>
+                            <div class="font-serif text-lg text-espresso font-medium">Barbacoa con Amigos</div>
+                            <p class="text-xs text-walnut mt-1">Taninos nobles, fruta madura y brasa intensa.</p>
+                        </button>
+                        <button type="button" data-occasion="Comida Familiar de Domingo" class="occasion-btn text-left p-4 rounded border border-espresso/12 bg-cream hover:bg-butter transition cursor-pointer">
+                            <div class="text-lg mb-1">🥘</div>
+                            <div class="font-serif text-lg text-espresso font-medium">Comida Familiar de Domingo</div>
+                            <p class="text-xs text-walnut mt-1">Tradición de cuchara, generosidad y sobremesa.</p>
+                        </button>
+                        <button type="button" data-occasion="Tardeo & Tapas Gourmet" class="occasion-btn text-left p-4 rounded border border-espresso/12 bg-cream hover:bg-butter transition cursor-pointer">
+                            <div class="text-lg mb-1">🍷</div>
+                            <div class="font-serif text-lg text-espresso font-medium">Tardeo &amp; Tapas Gourmet</div>
+                            <p class="text-xs text-walnut mt-1">Burbujas vivas, frescura marina y picoteo selecto.</p>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Paso 2: Configurar el Menú Flexible (3 a 7 Pases) y Presupuesto Total -->
+                <div id="plan-inputs-container" class="bg-butter/40 border border-espresso/12 rounded p-6 space-y-6 no-print">
+                    <div class="flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-walnut border-b border-espresso/10 pb-2">
+                        <span>Paso 2 · Configura los Pases (de 3 a 7 platos) y el Presupuesto Total</span>
+                        <div class="flex items-center gap-3">
+                            <span id="plan-courses-count-badge" class="text-bordeaux font-medium">3 Pases · 3 Vinos Maridados</span>
+                            <button type="button" id="btn-add-course" class="px-2.5 py-1 rounded border border-bordeaux/40 text-bordeaux hover:bg-bordeaux hover:text-cream transition text-[11px] font-mono cursor-pointer">
+                                + Añadir pase
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="plan-courses-builder" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+                    <!-- Total Budget Slider & Action Button -->
+                    <div class="pt-2 border-t border-espresso/10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                        <div class="space-y-2 flex-1 max-w-md">
+                            <div class="flex justify-between items-baseline text-xs font-mono text-walnut">
+                                <label id="plan-budget-label" for="plan-budget-slider">Presupuesto total de la velada (3 botellas)</label>
+                                <span id="plan-budget-value" class="text-base text-bordeaux font-medium tabular-nums">110 €</span>
+                            </div>
+                            <input id="plan-budget-slider" type="range" min="45" max="500" step="5" value="110" class="w-full cursor-pointer">
+                            <div class="flex justify-between text-[10px] font-mono text-walnut/70">
+                                <span>45 €</span>
+                                <span>250 €</span>
+                                <span>500 €</span>
+                            </div>
+                        </div>
+
+                        <button type="button" id="btn-generate-menu-plan" class="py-3 px-6 bg-bordeaux text-cream text-xs font-mono uppercase tracking-wider rounded hover:bg-bordeaux/90 transition shadow-sm self-start md:self-auto cursor-pointer">
+                            Diseñar Velada de 3 Pases
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Paso 3: Progresión de los Vinos & Curva Sensorial (#menu-plan-results) -->
+                <div id="menu-plan-results" class="space-y-8">
+                    <!-- Summary Bar -->
+                    <div class="bg-butter/70 border border-espresso/15 rounded p-5 space-y-3 no-print">
+                        <div class="flex flex-wrap items-baseline justify-between gap-4 border-b border-espresso/10 pb-3">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <span class="text-xs font-mono text-bordeaux uppercase tracking-wider font-semibold">Balance de Velada</span>
+                                <span class="h-3 w-px bg-espresso/20"></span>
+                                <span id="plan-ambience-tip" class="text-xs font-serif italic text-walnut">
+                                    Ambiente sugerido: Iluminación cálida y música suave.
+                                </span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-4 text-xs font-mono">
+                                <span>Inversión total: <strong id="plan-total-price" class="text-sm text-espresso font-semibold tabular-nums">85.00 €</strong></span>
+                                <span class="text-sage">Afinidad media: <strong id="plan-avg-score" class="text-sm font-semibold tabular-nums">95.4%</strong></span>
+                                <button type="button" id="btn-add-trio-cellar" class="px-3 py-1 bg-bordeaux text-cream text-[11px] rounded hover:bg-bordeaux/90 transition cursor-pointer">
+                                    + Añadir 3 botellas a Bodega
+                                </button>
+                            </div>
+                        </div>
+                        <p id="plan-progression-summary" class="text-xs sm:text-sm text-espresso/90 leading-relaxed font-sans">
+                            Cargando progresión sommelier...
+                        </p>
+                    </div>
+
+                    <!-- Sensory Progression Curve Panel -->
+                    <div id="progression-chart-panel" class="bg-cream border border-espresso/15 rounded p-5 space-y-3 no-print">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-espresso/10 pb-2">
+                            <div>
+                                <h3 id="progression-chart-title" class="font-serif text-xl text-espresso">Curva de Progresión Sensorial</h3>
+                                <p id="progression-chart-subtitle" class="text-xs text-walnut">Evolución equilibrada de cuerpo, acidez, estructura tánica y crianza a lo largo de la velada</p>
+                            </div>
+                            <span id="plan-progression-badge" class="text-[11px] font-mono px-2.5 py-1 rounded bg-sage/15 text-sage border border-sage/30">
+                                Progresión Validada
+                            </span>
+                        </div>
+                        <div class="relative w-full h-[285px] sm:h-[300px]">
+                            <canvas id="progressionChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Courses Grid (#plan-courses-grid) -->
+                    <div id="plan-courses-grid" class="grid grid-cols-1 md:grid-cols-3 gap-6 no-print"></div>
+
+                    <!-- Carta de Velada Imprimible para Invitados -->
+                    <div id="printable-menu-stage" class="max-w-3xl mx-auto my-6 space-y-4">
+                        <div id="printable-menu-card" class="bg-[#FAF6EE] border-2 border-espresso/30 rounded p-8 sm:p-12 space-y-8 shadow-xs">
+                            <div class="print-card-header text-center space-y-2 border-b border-espresso/15 pb-6">
+                                <div class="flex items-center justify-center gap-3 text-bordeaux">
+                                    <span class="h-px w-10 bg-espresso/25"></span>
+                                    <span class="text-[11px] font-mono uppercase tracking-widest text-bordeaux font-medium">Carte des Vins &amp; Menu</span>
+                                    <span class="h-px w-10 bg-espresso/25"></span>
+                                </div>
+                                <h3 id="print-card-title" class="font-serif text-3xl sm:text-4xl text-espresso tracking-tight">Cena Romántica</h3>
+                                <p id="print-card-subtitle" class="font-serif italic text-sm text-walnut">Maridaje enológico preparado por el Sumiller de Vinum Pulse</p>
+                            </div>
+
+                            <div id="print-courses-list" class="space-y-6 divide-y divide-espresso/12"></div>
+
+                            <div id="print-progression-curve-section" class="print-course-block pt-6 border-t border-espresso/15 space-y-3">
+                                <div class="print-course-heading flex items-baseline justify-between gap-2">
+                                    <span class="text-[10px] font-mono uppercase tracking-widest text-bordeaux font-semibold">Trayectoria Sensorial de la Velada</span>
+                                    <span id="print-svg-progression-badge" class="text-[10px] font-mono text-walnut">Progresión Ascendente</span>
+                                </div>
+                                <div id="print-progression-svg-container" class="w-full"></div>
+                            </div>
+
+                            <div class="print-card-footer print-course-block text-center pt-5 border-t border-espresso/15 text-xs font-serif italic text-walnut space-y-1">
+                                <p>Vinum Pulse · Caviste &amp; Table · Bodega y Gastronomía Europea</p>
+                                <p class="text-[10px] font-mono text-walnut/70 uppercase tracking-widest">Salud y buen provecho</p>
+                            </div>
+                        </div>
+
+                        <div id="print-controls-bar" class="no-print bg-butter/65 border border-espresso/15 rounded px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex flex-wrap items-center gap-4">
+                                <label for="toggle-print-fit-one-page" class="inline-flex items-center gap-2 text-xs font-mono text-espresso cursor-pointer select-none">
+                                    <input type="checkbox" id="toggle-print-fit-one-page" class="accent-bordeaux w-3.5 h-3.5 rounded cursor-pointer" />
+                                    <span>Ajustar a 1 página (A4)</span>
+                                </label>
+                                <label for="toggle-print-include-curve" class="inline-flex items-center gap-2 text-xs font-mono text-walnut cursor-pointer select-none">
+                                    <input type="checkbox" id="toggle-print-include-curve" checked class="accent-bordeaux w-3.5 h-3.5 rounded cursor-pointer" />
+                                    <span>Incluir curva sensorial</span>
+                                </label>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2.5">
+                                <span id="print-fit-status-badge" class="text-[10px] font-mono px-2.5 py-1 rounded bg-cream border border-espresso/15 text-walnut tabular-nums">
+                                    A4 · Flujo natural
+                                </span>
+                                <button type="button" id="btn-print-menu" onclick="printMenuCard()" class="inline-flex items-center gap-2 py-2 px-5 bg-bordeaux text-cream text-xs font-mono uppercase tracking-wider rounded hover:bg-bordeaux/90 transition shadow-sm cursor-pointer">
+                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                                        <rect x="6" y="14" width="12" height="8"></rect>
+                                    </svg>
+                                    Imprimir Carta para Invitados
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================== -->
+        <!-- TAB 4: MI BODEGA (#bodega)                                         -->
+        <!-- ================================================================== -->
+        <section id="panel-bodega" role="tabpanel" aria-labelledby="tab-btn-bodega" class="tab-panel hidden space-y-8 no-print">
+            <div class="flex flex-wrap items-end justify-between gap-4 border-b border-espresso/15 pb-4">
+                <div class="space-y-1">
+                    <div class="text-xs font-mono text-bordeaux uppercase tracking-wider">Inventario SQLite &amp; Ventanas de Guarda</div>
+                    <h2 class="font-serif text-3xl sm:text-4xl text-espresso tracking-tight">
+                        Mi Bodega Personal &amp; Analítica de Madurez
+                    </h2>
+                    <p class="font-serif italic text-base text-walnut">
+                        Gestiona tus botellas reales, anota tus catas personales y exporta tu cava en 1 clic
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="btn-cellar-export-json" class="px-3 py-2 bg-butter hover:bg-butter/80 text-espresso border border-espresso/20 text-xs font-mono rounded transition cursor-pointer">
+                        Exportar JSON
+                    </button>
+                    <button type="button" id="btn-cellar-export-csv" class="px-3 py-2 bg-butter hover:bg-butter/80 text-espresso border border-espresso/20 text-xs font-mono rounded transition cursor-pointer">
+                        Exportar CSV
+                    </button>
+                    <button type="button" id="btn-cellar-import-backup" class="px-3 py-2 bg-cream hover:bg-butter text-espresso border border-espresso/20 text-xs font-mono rounded transition cursor-pointer">
+                        Importar Backup
+                    </button>
+                    <input type="file" id="cellar-import-file" accept=".json,.csv" class="hidden" />
+                    <button type="button" id="btn-bodega-add-wine" onclick="openAddWineModal()" class="px-3.5 py-2 bg-cream hover:bg-butter text-bordeaux border border-bordeaux/30 text-xs font-mono rounded transition cursor-pointer">
+                        + Añadir Vino al Catálogo
+                    </button>
+                </div>
+            </div>
+
+            <!-- Cellar Analytics KPI Bento Strip -->
+            <div id="cellar-analytics-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-butter/60 border border-espresso/12 rounded p-4 space-y-1">
+                    <div class="text-[11px] font-mono text-walnut uppercase tracking-wider">Stock en Cava</div>
+                    <div class="flex items-baseline gap-2">
+                        <span id="cellar-kpi-bottles" class="font-serif text-3xl text-espresso tabular-nums">0</span>
+                        <span class="text-xs font-mono text-walnut">botellas</span>
+                    </div>
+                    <div id="cellar-kpi-refs" class="text-xs font-mono text-bordeaux tabular-nums">0 etiquetas distintas</div>
+                </div>
+
+                <div class="bg-butter/60 border border-espresso/12 rounded p-4 space-y-1">
+                    <div class="text-[11px] font-mono text-walnut uppercase tracking-wider">Valoración &amp; Plusvalía</div>
+                    <div id="cellar-kpi-valuation" class="font-serif text-3xl text-espresso tabular-nums">0.00 €</div>
+                    <div id="cellar-kpi-avg-price" class="text-xs font-mono text-walnut tabular-nums">Coste: 0.00 € · Media: 0.00 €</div>
+                    <div id="cellar-kpi-gain" class="text-[11px] font-mono text-sage tabular-nums">+0.00 € (0.0%)</div>
+                </div>
+
+                <div class="bg-butter/60 border border-espresso/12 rounded p-4 space-y-1">
+                    <div class="text-[11px] font-mono text-walnut uppercase tracking-wider">Diversificación D.O.</div>
+                    <div class="flex items-baseline gap-2">
+                        <span id="cellar-kpi-regions" class="font-serif text-3xl text-espresso tabular-nums">0</span>
+                        <span class="text-xs font-mono text-walnut">regiones</span>
+                    </div>
+                    <div id="cellar-style-breakdown" class="text-xs font-mono text-walnut truncate">Sin estilos registrados</div>
+                </div>
+
+                <div class="bg-butter/60 border border-espresso/12 rounded p-4 space-y-1">
+                    <div class="text-[11px] font-mono text-walnut uppercase tracking-wider">Ventana de Consumo</div>
+                    <div id="cellar-kpi-peak" class="font-serif text-3xl text-sage tabular-nums">0 listas</div>
+                    <div id="cellar-kpi-peak-detail" class="text-xs font-mono text-walnut">0 prioritarias · 0 en guarda</div>
+                </div>
+            </div>
+
+            <!-- Cellar Diversification Breakdown & Prioritized Drinking Window Alerts -->
+            <div id="cellar-insights-strip" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div id="cellar-diversification-panel" class="lg:col-span-6 bg-cream border border-espresso/15 rounded p-5 space-y-4">
+                    <div class="flex items-baseline justify-between border-b border-espresso/10 pb-2">
+                        <h3 class="font-serif text-xl text-espresso">Diversificación de Cava</h3>
+                        <span class="text-[10px] font-mono uppercase tracking-wider text-walnut">País · D.O. · Estilo</span>
+                    </div>
+                    <div id="cellar-diversification-content" class="space-y-3 text-xs text-walnut">
+                        Añade botellas para visualizar el reparto por país, apelación y tipología (incluyendo vermuts).
+                    </div>
+                </div>
+
+                <div id="cellar-alerts-panel" class="lg:col-span-6 bg-cream border border-espresso/15 rounded p-5 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-espresso/10 pb-2">
+                        <h3 class="font-serif text-xl text-espresso">Alertas de Ventana Óptima</h3>
+                        <div id="cellar-alert-quick-pills" class="flex flex-wrap gap-1.5 text-[10px] font-mono">
+                            <button type="button" data-alert-window="amber" class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 cursor-pointer">Prioritario</button>
+                            <button type="button" data-alert-window="gold" class="px-2 py-0.5 rounded bg-brass/15 text-brass border border-brass/30 cursor-pointer">Guarda</button>
+                            <button type="button" data-alert-window="green" class="px-2 py-0.5 rounded bg-sage/15 text-sage border border-sage/30 cursor-pointer">Óptimo</button>
+                        </div>
+                    </div>
+                    <div id="cellar-alerts-list" class="space-y-2 max-h-[210px] overflow-y-auto pr-1 text-xs text-walnut">
+                        Sin alertas activas de descorche.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Asymmetric Cellar Workspace: Add Form (4 cols) + Inventory (8 cols) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                <!-- Left: Add Bottle Form -->
+                <form id="cellar-add-form" class="lg:col-span-4 bg-butter/50 border border-espresso/15 rounded p-6 space-y-4">
+                    <div class="border-b border-espresso/12 pb-3">
+                        <h3 class="font-serif text-2xl text-espresso">Registrar Nueva Botella</h3>
+                        <p class="text-xs text-walnut">Añade existencias y valoración personal a tu cava SQLite</p>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="cellar-wine-select" class="block text-xs font-mono text-walnut uppercase">Vino del Catálogo</label>
+                        <select id="cellar-wine-select" required class="w-full bg-cream border border-espresso/20 rounded p-2.5 text-sm font-sans text-espresso focus:border-bordeaux focus:ring-0"></select>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="space-y-1.5">
+                            <label for="cellar-qty-input" class="block text-xs font-mono text-walnut uppercase">Cantidad</label>
+                            <input id="cellar-qty-input" type="number" min="1" max="240" value="1" required class="w-full bg-cream border border-espresso/20 rounded p-2 text-sm font-mono text-espresso tabular-nums focus:border-bordeaux focus:ring-0">
+                        </div>
+                        <div class="space-y-1.5">
+                            <label for="cellar-price-input" class="block text-xs font-mono text-walnut uppercase">Precio (€)</label>
+                            <input id="cellar-price-input" type="number" min="0" step="0.5" value="25.00" class="w-full bg-cream border border-espresso/20 rounded p-2 text-sm font-mono text-espresso tabular-nums focus:border-bordeaux focus:ring-0">
+                        </div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="cellar-location-input" class="block text-xs font-mono text-walnut uppercase">Ubicación en Cava</label>
+                        <input id="cellar-location-input" type="text" list="cellar-location-suggestions" value="Bodega Principal" class="w-full bg-cream border border-espresso/20 rounded p-2 text-sm text-espresso focus:border-bordeaux focus:ring-0">
+                        <datalist id="cellar-location-suggestions">
+                            <option value="Bodega Principal"></option>
+                            <option value="Armario Climatizado Balda 1"></option>
+                            <option value="Armario Climatizado Balda 2"></option>
+                            <option value="Botellero Salón"></option>
+                            <option value="Cava Subterránea"></option>
+                        </datalist>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="cellar-notes-input" class="block text-xs font-mono text-walnut uppercase">Notas de Guarda / Ocasión</label>
+                        <textarea id="cellar-notes-input" rows="2" placeholder="Ej. Regalo aniversario, descorchar en invierno..." class="w-full bg-cream border border-espresso/20 rounded p-2 text-sm text-espresso placeholder:text-walnut/50 focus:border-bordeaux focus:ring-0"></textarea>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-3 pt-1 border-t border-espresso/10">
+                        <div class="space-y-1">
+                            <label for="cellar-rating-input" class="block text-xs font-mono text-walnut uppercase">Valoración Personal (1–5 ★)</label>
+                            <select id="cellar-rating-input" class="w-full bg-cream border border-espresso/20 rounded p-2 text-xs font-mono text-espresso focus:border-bordeaux focus:ring-0">
+                                <option value="">Sin puntuar aún</option>
+                                <option value="5">★★★★★ (5/5 — Memorables)</option>
+                                <option value="4">★★★★☆ (4/5 — Muy bueno)</option>
+                                <option value="3">★★★☆☆ (3/5 — Correcto)</option>
+                                <option value="2">★★☆☆☆ (2/5 — Mejorable)</option>
+                                <option value="1">★☆☆☆☆ (1/5 — No repetir)</option>
+                            </select>
+                        </div>
+                        <div class="space-y-1">
+                            <label for="cellar-tasting-notes-input" class="block text-xs font-mono text-walnut uppercase">Notas de Cata Propias</label>
+                            <input id="cellar-tasting-notes-input" type="text" placeholder="Ej. Tanino sedoso, final salino..." class="w-full bg-cream border border-espresso/20 rounded p-2 text-xs text-espresso placeholder:text-walnut/50 focus:border-bordeaux focus:ring-0">
+                        </div>
+                    </div>
+
+                    <button type="submit" id="btn-cellar-add" class="w-full py-2.5 px-4 bg-bordeaux text-cream text-xs font-mono uppercase tracking-wider rounded hover:bg-bordeaux/90 transition shadow-xs cursor-pointer">
+                        Guardar en Mi Bodega
+                    </button>
+                </form>
+
+                <!-- Right: Inventory List & Window Filters -->
+                <div id="cellar-inventory-panel" class="lg:col-span-8 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3 bg-butter/40 border border-espresso/12 rounded p-3">
+                        <input id="cellar-search-input" type="search" placeholder="Filtrar mi bodega por vino, D.O. o balda..." class="flex-1 min-w-[200px] bg-cream border border-espresso/20 rounded px-3 py-1.5 text-xs text-espresso focus:border-bordeaux focus:ring-0">
+                        <div id="cellar-window-filter" class="flex flex-wrap gap-1.5 text-[11px] font-mono">
+                            <button type="button" data-window="all" class="cellar-filter-btn is-active px-2.5 py-1 rounded border border-espresso/15 cursor-pointer">Todas</button>
+                            <button type="button" data-window="ready" class="cellar-filter-btn px-2.5 py-1 rounded border border-espresso/15 bg-cream text-walnut hover:text-espresso cursor-pointer">En Cumbre</button>
+                            <button type="button" data-window="priority" class="cellar-filter-btn px-2.5 py-1 rounded border border-espresso/15 bg-cream text-walnut hover:text-espresso cursor-pointer">Prioritario</button>
+                            <button type="button" data-window="aging" class="cellar-filter-btn px-2.5 py-1 rounded border border-espresso/15 bg-cream text-walnut hover:text-espresso cursor-pointer">Guarda</button>
+                        </div>
+                    </div>
+
+                    <div id="cellar-inventory-list" class="space-y-3"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal: Alta Manual de Vino en el Catálogo Global -->
+    <div id="add-wine-modal" role="dialog" aria-modal="true" aria-labelledby="add-wine-modal-title" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-espresso/45 backdrop-blur-xs no-print">
+        <div class="bg-cream border border-espresso/20 rounded shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 space-y-5">
+            <div class="flex items-start justify-between gap-4 border-b border-espresso/15 pb-3">
+                <div>
+                    <div class="text-[10px] font-mono uppercase tracking-widest text-bordeaux">Catálogo Global SQLite &amp; Motor 5D</div>
+                    <h3 id="add-wine-modal-title" class="font-serif text-2xl text-espresso">Añadir Vino al Catálogo</h3>
+                </div>
+                <button type="button" id="btn-close-add-wine-modal" aria-label="Cerrar modal" class="text-walnut hover:text-espresso font-mono text-lg leading-none px-2 py-1 cursor-pointer">&times;</button>
+            </div>
+
+            <form id="add-wine-form" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="sm:col-span-2 space-y-1">
+                        <label for="new-wine-name" class="block text-xs font-mono text-walnut uppercase">Nombre del vino *</label>
+                        <input id="new-wine-name" type="text" required placeholder="Ej. Viña Tondonia Reserva" class="w-full bg-[#FAF6EE] border border-espresso/20 rounded px-3 py-2 text-sm text-espresso focus:border-bordeaux focus:ring-0">
+                    </div>
+                    <div class="space-y-1">
+                        <label for="new-wine-vintage" class="block text-xs font-mono text-walnut uppercase">Añada *</label>
+                        <input id="new-wine-vintage" type="number" min="1900" max="2100" value="2020" required class="w-full bg-[#FAF6EE] border border-espresso/20 rounded px-3 py-2 text-sm font-mono text-espresso tabular-nums focus:border-bordeaux focus:ring-0">
+                    </div>
+                </div>
+
+                <div class="space-y-1">
+                    <label for="new-wine-winery" class="block text-xs font-mono text-walnut uppercase">Bodega *</label>
+                    <input id="new-wine-winery" type="text" list="known-wineries-datalist" required placeholder="Ej. La Rioja Alta, S.A. o Nueva Bodega" class="w-full bg-[#FAF6EE] border border-espresso/20 rounded px-3 py-2 text-sm text-espresso focus:border-bordeaux focus:ring-0">
+                    <datalist id="known-wineries-datalist"></datalist>
+                    <p id="new-wine-winery-hint" class="text-[11px] font-mono text-walnut/90">
+                        Si la bodega ya existe en el catálogo, heredará automáticamente su D.O., país y coordenadas.
+                    </p>
+                </div>
+
+                <div id="new-wine-location-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded bg-butter/50 border border-espresso/12">
+                    <div class="space-y-1">
+                        <label for="new-wine-appellation" class="block text-xs font-mono text-walnut uppercase">Denominación / D.O.</label>
+                        <input id="new-wine-appellation" type="text" list="known-appellations-datalist" placeholder="Ej. D.O.Ca. Rioja" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-sm text-espresso focus:border-bordeaux focus:ring-0">
+                        <datalist id="known-appellations-datalist"></datalist>
+                    </div>
+                    <div class="space-y-1">
+                        <label for="new-wine-country" class="block text-xs font-mono text-walnut uppercase">País</label>
+                        <select id="new-wine-country" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-sm text-espresso focus:border-bordeaux focus:ring-0">
+                            <option value="">Automático / por D.O.</option>
+                            <option value="España">España</option>
+                            <option value="Francia">Francia</option>
+                            <option value="Italia">Italia</option>
+                            <option value="Inglaterra">Inglaterra</option>
+                        </select>
+                    </div>
+                </div>
+
+                <details class="rounded border border-espresso/12 bg-butter/30 p-3 space-y-3">
+                    <summary class="text-xs font-mono text-bordeaux cursor-pointer select-none">
+                        Detalles enológicos opcionales (análisis 5D automático si se omiten)
+                    </summary>
+                    <div class="grid grid-cols-2 gap-3 pt-2">
+                        <div class="space-y-1">
+                            <label for="new-wine-type" class="block text-[11px] font-mono text-walnut uppercase">Tipo</label>
+                            <select id="new-wine-type" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-xs text-espresso">
+                                <option value="">Inferir automáticamente</option>
+                                <option value="Red">Tinto</option>
+                                <option value="White">Blanco</option>
+                                <option value="Sparkling">Espumoso</option>
+                                <option value="Rose">Rosado</option>
+                                <option value="Fortified">Generoso</option>
+                                <option value="Vermouth">Vermut</option>
+                            </select>
+                        </div>
+                        <div class="space-y-1">
+                            <label for="new-wine-price" class="block text-[11px] font-mono text-walnut uppercase">Precio (€)</label>
+                            <input id="new-wine-price" type="number" min="1" step="0.5" placeholder="Auto" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-xs font-mono text-espresso tabular-nums">
+                        </div>
+                    </div>
+                    <div class="space-y-1">
+                        <label for="new-wine-tagline" class="block text-[11px] font-mono text-walnut uppercase">Tagline sensorial</label>
+                        <input id="new-wine-tagline" type="text" placeholder="Opcional · Se genera automáticamente" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-xs text-espresso">
+                    </div>
+                    <div class="space-y-1">
+                        <label for="new-wine-notes" class="block text-[11px] font-mono text-walnut uppercase">Notas de cata</label>
+                        <textarea id="new-wine-notes" rows="2" placeholder="Opcional · Se genera automáticamente" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-xs text-espresso"></textarea>
+                    </div>
+                </details>
+
+                <p id="add-wine-error" class="hidden text-xs font-mono text-bordeaux bg-butter px-3 py-2 rounded border border-bordeaux/30"></p>
+
+                <div class="flex items-center justify-end gap-3 pt-2 border-t border-espresso/12">
+                    <button type="button" id="btn-cancel-add-wine" class="px-4 py-2 text-xs font-mono text-walnut hover:text-espresso border border-espresso/15 rounded cursor-pointer">Cancelar</button>
+                    <button type="submit" id="btn-submit-add-wine" class="px-5 py-2 bg-bordeaux text-cream text-xs font-mono uppercase tracking-wider rounded hover:bg-bordeaux/90 transition cursor-pointer">Analizar y Guardar Vino</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Non-intrusive Toast Notification Container -->
+    <div id="toast-container" aria-live="polite" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2.5rem)] pointer-events-none no-print"></div>
+
+    <footer class="max-w-6xl w-full mx-auto px-4 sm:px-8 pb-8 pt-4 border-t border-espresso/10 text-center text-xs font-serif italic text-walnut no-print">
+        Vinum Pulse · Atlas Cartográfico de Terroirs · Radar de Cata 5D · Diseñador de Veladas &amp; Bodega SQLite
+    </footer>
+
+    <script type="module" src="/static/js/main.js"></script>
+</body>
+</html>

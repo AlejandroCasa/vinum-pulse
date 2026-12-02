@@ -254,7 +254,7 @@ def test_dashboard_ui_atlas_integration() -> None:
     """Verify GET / dashboard embeds Leaflet and Atlas cartographic elements."""
     response = client.get("/")
     assert response.status_code == 200
-    html = response.text
+    html, _, js = _fetch_frontend_bundle()
     assert "leaflet.css" in html
     assert "leaflet.js" in html
     assert "Atlas Cartográfico de Terroirs" in html
@@ -262,7 +262,7 @@ def test_dashboard_ui_atlas_integration() -> None:
     assert 'id="atlas-svg-fallback"' in html
     assert 'id="terroir-card"' in html
     assert 'id="do-pills-bar"' in html
-    assert "/api/v1/atlas/geojson" in html
+    assert "/api/v1/atlas/geojson" in js
 
 
 # --- Personal Cellar Tests ---
@@ -373,11 +373,36 @@ def test_plan_evening_menu_endpoint_errors() -> None:
     assert "insufficient" in res_budget.json()["detail"].lower()
 
 
+def _fetch_frontend_bundle() -> tuple[str, str, str]:
+    """Fetch dashboard HTML, combined CSS, and combined ES module JS."""
+    html = client.get("/").text
+    css = (
+        client.get("/static/css/main.css").text
+        + "\n"
+        + client.get("/static/css/print.css").text
+    )
+    js_files = (
+        "api.js",
+        "charts.js",
+        "atlas.js",
+        "carte.js",
+        "veladas.js",
+        "bodega.js",
+        "wine-catalog-form.js",
+        "main.js",
+    )
+    js = "\n".join(client.get(f"/static/js/{name}").text for name in js_files)
+    return html, css, js
+
+
 def test_dashboard_ui_w47_components() -> None:
     """Verify GET / embeds accordion, bottle SVG, tagline, and evening planner."""
     response = client.get("/")
     assert response.status_code == 200
-    html = response.text
+    html, css, js = _fetch_frontend_bundle()
+    assert "/static/css/main.css" in html
+    assert "/static/css/print.css" in html
+    assert "/static/js/main.js" in html
     assert 'id="active-dish-chip"' in html
     assert 'id="res-tagline"' in html
     assert 'id="btn-toggle-tasting-notes"' in html
@@ -385,12 +410,14 @@ def test_dashboard_ui_w47_components() -> None:
     assert 'id="res-bottle-svg-container"' in html
     assert 'id="evening-planner-section"' in html
     assert 'id="printable-menu-card"' in html
-    assert "@media print" in html
-    assert ".print-hide-price" in html
-    assert "/api/v1/pairings/menu-plan" in html
-    print_start = html.index('document.getElementById("print-courses-list")')
-    print_end = html.index("async function addCurrentMenuTrioToCellar()", print_start)
-    print_block = html[print_start:print_end]
+    assert "@media print" in css
+    assert ".print-hide-price" in css
+    assert "/api/v1/pairings/menu-plan" in js
+    print_start = js.index('document.getElementById("print-courses-list")')
+    print_end = js.index(
+        "export async function addCurrentMenuTrioToCellar()", print_start
+    )
+    print_block = js[print_start:print_end]
     assert "price_eur" not in print_block
     assert "€" not in print_block
 
@@ -422,23 +449,21 @@ def test_dashboard_ui_deep_linking_and_canvas_lifecycle() -> None:
     """Verify URL hash deep linking, keyboard nav, and map/radar resize lifecycle."""
     response = client.get("/")
     assert response.status_code == 200
-    html = response.text
+    _, _, js = _fetch_frontend_bundle()
 
-    assert 'const VALID_TABS = ["atlas", "carte", "veladas", "bodega"]' in html
-    assert "function switchTab(tabId, updateHash = true)" in html
-    assert 'window.addEventListener("hashchange"' in html
-    assert "resolveTabFromHash" in html
-    assert "atlasMap.invalidateSize()" in html
-    assert "radarChart.resize()" in html
-    assert "ArrowRight" in html
-    assert "ArrowLeft" in html
+    assert 'VALID_TABS = ["atlas", "carte", "veladas", "bodega"]' in js
+    assert "export function switchTab(tabId, updateHash = true)" in js
+    assert 'window.addEventListener("hashchange"' in js
+    assert "resolveTabFromHash" in js
+    assert "state.atlasMap.invalidateSize()" in js
+    assert "state.radarChart.resize()" in js
+    assert "ArrowRight" in js
+    assert "ArrowLeft" in js
 
 
 def test_dashboard_ui_contextual_bridges_and_cellar_workspace() -> None:
     """Verify contextual cross-tab bridges, catalog filters, toast, and cellar UI."""
-    response = client.get("/")
-    assert response.status_code == 200
-    html = response.text
+    html, _, js = _fetch_frontend_bundle()
 
     # Atlas layer toggles & integrated 5D radar
     assert 'id="atlas-layer-bar"' in html
@@ -468,34 +493,32 @@ def test_dashboard_ui_contextual_bridges_and_cellar_workspace() -> None:
     assert 'id="catalog-pagination"' in html
     assert 'id="catalog-wines-grid"' in html
     assert "Carta Europea de Referencia" in html
-    assert "matchesCatalogPriceBand" in html
-    assert "buildPaginationModel" in html
-    assert "renderCatalogPaginationBar" in html
-    assert 'fetch("/api/v1/wines?limit=500")' in html
+    assert "matchesCatalogPriceBand" in js
+    assert "buildPaginationModel" in js
+    assert "renderCatalogPaginationBar" in js
+    assert 'fetch("/api/v1/wines?limit=500")' in js
     assert 'id="progressionChart"' in html
-    assert "formatProgressionCourseLabel" in html
-    assert "wrapChartLabel" in html
-    assert "autoSkip: false" in html
-    assert 'c.wine.name.split(" ").slice(0, 2)' not in html
+    assert "formatProgressionCourseLabel" in js
+    assert "wrapChartLabel" in js
+    assert "autoSkip: false" in js
+    assert 'c.wine.name.split(" ").slice(0, 2)' not in js
     assert 'id="cellar-analytics-grid"' in html
     assert 'id="cellar-add-form"' in html
     assert 'id="cellar-inventory-list"' in html
     assert 'id="toast-container"' in html
-    assert "showToast(" in html
+    assert "showToast(" in js
 
 
 def test_dashboard_ui_zero_key_opensource_cartography() -> None:
     """Verify GET / uses zero-key OSM/IGN open-source tiles without CartoDB."""
-    response = client.get("/")
-    assert response.status_code == 200
-    html = response.text
+    html, css, js = _fetch_frontend_bundle()
 
-    assert "cartocdn" not in html.lower()
-    assert "cartodb" not in html.lower()
+    assert "cartocdn" not in (html + js).lower()
+    assert "cartodb" not in (html + js).lower()
 
-    assert "https://tile.openstreetmap.org/{z}/{x}/{y}.png" in html
-    assert "https://www.ign.es/wmts/ign-base" in html
-    assert "vinum-editorial-tiles" in html
+    assert "https://tile.openstreetmap.org/{z}/{x}/{y}.png" in js
+    assert "https://www.ign.es/wmts/ign-base" in js
+    assert "vinum-editorial-tiles" in css
     assert "OpenStreetMap Editorial (Zero-Key Open Source)" in html
     assert 'id="atlas-basemap-bar"' in html
     assert 'id="map-engine-label"' not in html
@@ -503,29 +526,27 @@ def test_dashboard_ui_zero_key_opensource_cartography() -> None:
     assert 'data-basemap="osm-editorial"' in html
     assert 'data-basemap="ign-espana"' in html
     assert 'data-basemap="svg-offline"' in html
-    assert "tileerror" in html
-    assert "applyLeafletBasemap" in html
+    assert "tileerror" in js
+    assert "applyLeafletBasemap" in js
 
 
 def test_dashboard_ui_european_atlas_and_country_filters() -> None:
     """Verify GET / embeds European country selectors, bounds, and SVG vector map."""
-    response = client.get("/")
-    assert response.status_code == 200
-    html = response.text
+    html, _, js = _fetch_frontend_bundle()
 
     assert 'id="country-pills-bar"' in html
     assert "Todos (Europa)" in html
     for country in ("España", "Francia", "Italia", "Inglaterra"):
         assert f'data-country="{country}"' in html
     assert 'id="catalog-country-filter"' in html
-    assert "EUROPE_DEFAULT_VIEW" in html
-    assert "COUNTRY_BOUNDS" in html
-    assert "fitAtlasToCurrentScope" in html
-    assert "flyToBounds" in html
-    assert "filterAtlasByCountry" in html
-    assert "atlasCountryFilter" not in html
-    assert "EUROPE_SVG_POLYGONS" in html
-    assert "toggleAtlasSvgVisibility" in html
+    assert "EUROPE_DEFAULT_VIEW" in js
+    assert "COUNTRY_BOUNDS" in js
+    assert "fitAtlasToCurrentScope" in js
+    assert "flyToBounds" in js
+    assert "filterAtlasByCountry" in js
+    assert "atlasCountryFilter" not in js
+    assert "EUROPE_SVG_POLYGONS" in js
+    assert "toggleAtlasSvgVisibility" in js
     assert "Atlas Vectorial Europeo (SVG Offline)" in html
 
 
@@ -618,12 +639,12 @@ def test_w48_p1_vermouths_pasta_and_flexible_menu_planner_api() -> None:
     assert client.post("/api/v1/pairings/menu-plan", json=too_many).status_code == 422
 
     # 5. Verify UI embeds Vermut filter, Pasta category, and flexible course builder
-    html = client.get("/").text
+    html, _, js = _fetch_frontend_bundle()
     assert 'data-type="Vermouth"' in html
-    assert '"Pasta"' in html
+    assert '"Pasta"' in js
     assert 'id="plan-courses-builder"' in html
     assert 'id="btn-add-course"' in html
-    assert "PLANNER_COURSE_TYPES" in html
+    assert "PLANNER_COURSE_TYPES" in js
 
 
 def test_dashboard_ui_dynamic_header_kpis_reflect_catalog_changes(
@@ -825,25 +846,25 @@ def test_w49_manual_wine_creation_isolated_db(monkeypatch: MonkeyPatch) -> None:
 
 def test_w49_ui_editorial_print_country_modal_and_cellar_features() -> None:
     """Verify W49 UI elements: country pairing selector, print SVG, modal, bodega."""
-    html = client.get("/").text
+    html, css, js = _fetch_frontend_bundle()
     assert 'id="country-selector"' in html
-    assert "preferred_country" in html
+    assert "preferred_country" in js
     assert 'id="print-progression-curve-section"' in html
     assert 'id="print-progression-svg-container"' in html
-    assert "renderPrintableProgressionSvg" in html
-    assert "break-inside: avoid" in html
-    assert "break-after: avoid" in html
+    assert "renderPrintableProgressionSvg" in js
+    assert "break-inside: avoid" in css
+    assert "break-after: avoid" in css
     assert 'id="add-wine-modal"' in html
     assert 'id="btn-open-add-wine-modal"' in html
-    assert "/api/v1/cellar/analytics" in html
+    assert "/api/v1/cellar/analytics" in js
     assert 'id="cellar-diversification-panel"' in html
     assert 'id="cellar-alerts-panel"' in html
-    assert "btn-toggle-group-prev" in html
+    assert "btn-toggle-group-prev" in js
 
 
 def test_w49_ui_print_fit_single_page_controls() -> None:
     """Verify single-page A4 print fit toggle, CSS scaling, and curve option."""
-    html = client.get("/").text
+    html, css, js = _fetch_frontend_bundle()
     assert 'id="printable-menu-stage"' in html
     assert 'id="print-controls-bar"' in html
     assert 'id="toggle-print-fit-one-page"' in html
@@ -851,14 +872,14 @@ def test_w49_ui_print_fit_single_page_controls() -> None:
     assert 'id="print-fit-status-badge"' in html
     assert 'id="dynamic-print-page-style"' in html
     assert "Ajustar a 1 página (A4)" in html
-    assert "print-fit-one-page-mode" in html
-    assert "--print-fit-scale" in html
-    assert "zoom: var(--print-fit-scale, 1) !important;" in html
-    assert "overflow: visible !important;" in html
-    assert "function recalculatePrintOnePageScale()" in html
-    assert "function syncPrintLayoutOptions()" in html
-    assert "function printMenuCard()" in html
-    assert 'window.addEventListener("beforeprint"' in html
+    assert "print-fit-one-page-mode" in css
+    assert "--print-fit-scale" in css
+    assert "zoom: var(--print-fit-scale, 1) !important;" in css
+    assert "overflow: visible !important;" in css
+    assert "export function recalculatePrintOnePageScale()" in js
+    assert "export function syncPrintLayoutOptions()" in js
+    assert "export function printMenuCard()" in js
+    assert 'window.addEventListener("beforeprint"' in js
 
 
 def test_atlas_geojson_wine_type_filter() -> None:
@@ -914,11 +935,11 @@ def test_atlas_geojson_wine_type_filter() -> None:
 
 def test_atlas_ui_wine_type_selector_controls() -> None:
     """Verify Atlas & Terroir renders wine type quick-select pill bar and JS wiring."""
-    html = client.get("/").text
+    html, _, js = _fetch_frontend_bundle()
     assert 'id="atlas-wine-type-pills-bar"' in html
     assert 'id="atlas-selected-type-label"' in html
     assert "Filtro por Tipo de Vino" in html
     for wine_type in ("Red", "White", "Sparkling", "Rose", "Fortified", "Vermouth"):
         assert f'data-wine-type="{wine_type}"' in html
-    assert "async function filterAtlasByWineType(" in html
-    assert 'params.set("wine_type", selectedAtlasWineType)' in html
+    assert "export async function filterAtlasByWineType(" in js
+    assert 'params.set("wine_type", state.selectedAtlasWineType)' in js

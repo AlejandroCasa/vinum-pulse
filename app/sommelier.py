@@ -21,6 +21,7 @@ from app.schemas import (
     CellarAnalyticsResponse,
     CellarCreateRequest,
     CellarItem,
+    CellarUpdateRequest,
     Dish,
     DishPairingRequest,
     EveningMenuPlan,
@@ -150,16 +151,44 @@ _WINE_MIGRATION_STMTS: tuple[tuple[str, TextClause], ...] = (
 )
 
 
-def _ensure_wine_terroir_columns(db_engine: Engine) -> None:
-    """Add new terroir and multi-country columns to existing SQLite wines table."""
+_CELLAR_MIGRATION_STMTS: tuple[tuple[str, TextClause], ...] = (
+    (
+        "personal_rating",
+        text(
+            "ALTER TABLE cellar_items ADD COLUMN personal_rating INTEGER DEFAULT NULL"
+        ),
+    ),
+    (
+        "tasting_notes",
+        text("ALTER TABLE cellar_items ADD COLUMN tasting_notes TEXT DEFAULT ''"),
+    ),
+)
+
+
+def _ensure_table_columns(
+    db_engine: Engine,
+    table_name: str,
+    migrations: tuple[tuple[str, TextClause], ...],
+) -> None:
+    """Add missing columns to an existing SQLite table idempotently."""
     inspector = inspect(db_engine)
-    if "wines" not in inspector.get_table_names():
+    if table_name not in inspector.get_table_names():
         return
-    existing = {col["name"] for col in inspector.get_columns("wines")}
+    existing = {col["name"] for col in inspector.get_columns(table_name)}
     with db_engine.begin() as conn:
-        for col_name, stmt in _WINE_MIGRATION_STMTS:
+        for col_name, stmt in migrations:
             if col_name not in existing:
                 conn.execute(stmt)
+
+
+def _ensure_wine_terroir_columns(db_engine: Engine) -> None:
+    """Add new terroir and multi-country columns to existing SQLite wines table."""
+    _ensure_table_columns(db_engine, "wines", _WINE_MIGRATION_STMTS)
+
+
+def _ensure_cellar_columns(db_engine: Engine) -> None:
+    """Add personal rating and tasting_notes columns to cellar_items table."""
+    _ensure_table_columns(db_engine, "cellar_items", _CELLAR_MIGRATION_STMTS)
 
 
 def _sync_wines(session: Session) -> None:
@@ -197,6 +226,7 @@ def init_db(db_engine: Engine, session_factory: sessionmaker[Session]) -> None:
     """Create database tables, evolve schema, and seed curated wines and dishes."""
     Base.metadata.create_all(bind=db_engine)
     _ensure_wine_terroir_columns(db_engine)
+    _ensure_cellar_columns(db_engine)
     with session_factory() as session:
         _sync_wines(session)
         _sync_dishes(session)
@@ -830,6 +860,10 @@ class SommelierEngine:
                     existing.storage_location = payload.storage_location
                 if payload.notes:
                     existing.notes = payload.notes
+                if payload.personal_rating is not None:
+                    existing.personal_rating = payload.personal_rating
+                if payload.tasting_notes:
+                    existing.tasting_notes = payload.tasting_notes
                 session.commit()
                 return existing.to_schema(wine_profile=wine)
 
@@ -841,10 +875,60 @@ class SommelierEngine:
                 purchase_price_eur=payload.purchase_price_eur or wine.price_eur,
                 storage_location=payload.storage_location,
                 notes=payload.notes,
+                personal_rating=payload.personal_rating,
+                tasting_notes=payload.tasting_notes,
             )
             session.add(new_item)
             session.commit()
             return new_item.to_schema(wine_profile=wine)
+
+    def update_cellar_item(
+        self,
+        item_id: str,
+        payload: CellarUpdateRequest,
+        user_id: str = "sommelier",
+    ) -> CellarItem:
+        """Update personal rating, tasting notes, or location of a cellar entry."""
+        if self._session_factory is None:
+            raise RuntimeError(
+                "Database session factory required for cellar operations."
+            )
+
+        with self._session_factory() as session:
+            row = session.get(CellarItemModel, item_id)
+            if not row or row.user_id != user_id:
+                raise ValueError(f"Cellar record '{item_id}' not found.")
+
+            if payload.personal_rating is not None:
+                row.personal_rating = payload.personal_rating
+            if payload.tasting_notes is not None:
+                row.tasting_notes = payload.tasting_notes
+            if payload.notes is not None:
+                row.notes = payload.notes
+            if (
+                payload.storage_location is not None
+                and payload.storage_location.strip()
+            ):
+                row.storage_location = payload.storage_location.strip()
+            session.commit()
+            wine = self.get_wine_by_id(row.wine_id)
+            return row.to_schema(wine_profile=wine)
+
+    def import_cellar_items(
+        self,
+        entries: list[CellarCreateRequest],
+        user_id: str = "sommelier",
+    ) -> tuple[int, int, list[CellarItem]]:
+        """Import cellar entries into personal cellar, skipping unknown wines."""
+        imported = 0
+        skipped = 0
+        for entry in entries:
+            try:
+                self.add_to_cellar(payload=entry, user_id=user_id)
+                imported += 1
+            except ValueError:
+                skipped += 1
+        return imported, skipped, self.get_cellar(user_id=user_id)
 
     def get_cellar(self, user_id: str = "sommelier") -> list[CellarItem]:
         """Return all bottles stored in user's personal cellar."""

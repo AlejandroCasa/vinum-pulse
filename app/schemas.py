@@ -464,6 +464,15 @@ class CellarItem(BaseModel):
         default="Bodega Principal", description="Storage location."
     )
     notes: str = Field(default="", description="Personal sommelier notes.")
+    personal_rating: int | None = Field(
+        default=None,
+        ge=1,
+        le=5,
+        description="Personal tasting rating from 1 to 5 stars.",
+    )
+    tasting_notes: str = Field(
+        default="", description="Personal tasting impressions recorded by user."
+    )
     wine: WineProfile | None = Field(
         default=None, description="Detailed wine profile if resolved."
     )
@@ -479,6 +488,57 @@ class CellarCreateRequest(BaseModel):
     )
     storage_location: str = Field(default="Bodega Principal", description="Location.")
     notes: str = Field(default="", description="Personal notes.")
+    personal_rating: int | None = Field(
+        default=None, ge=1, le=5, description="Optional personal 1-5 star rating."
+    )
+    tasting_notes: str = Field(
+        default="", description="Optional personal tasting impressions."
+    )
+
+
+class CellarUpdateRequest(BaseModel):
+    """Payload to update personal rating, tasting notes, or storage metadata."""
+
+    personal_rating: int | None = Field(
+        default=None, ge=1, le=5, description="Updated 1-5 star rating."
+    )
+    tasting_notes: str | None = Field(
+        default=None, description="Updated personal tasting impressions."
+    )
+    notes: str | None = Field(default=None, description="Updated cellar notes.")
+    storage_location: str | None = Field(
+        default=None, description="Updated storage shelf/location."
+    )
+
+
+class CellarImportRequest(BaseModel):
+    """Portable JSON or CSV backup payload to restore cellar bottles."""
+
+    items: list[CellarCreateRequest] | None = Field(
+        default=None, description="Structured cellar entries from JSON export."
+    )
+    raw_csv: str | None = Field(
+        default=None, description="Raw CSV backup exported by Vinum Pulse."
+    )
+
+    @model_validator(mode="after")
+    def validate_import_source(self) -> "CellarImportRequest":
+        """Require either structured items or raw_csv backup text."""
+        if self.items is None and (self.raw_csv is None or not self.raw_csv.strip()):
+            raise ValueError("Provide either 'items' or non-empty 'raw_csv'.")
+        return self
+
+
+class CellarImportResponse(BaseModel):
+    """Summary returned after restoring a cellar backup."""
+
+    imported: int = Field(..., ge=0, description="Number of entries imported.")
+    skipped: int = Field(
+        ..., ge=0, description="Entries skipped due to unknown wine_id."
+    )
+    items: list[CellarItem] = Field(
+        default_factory=list, description="Current cellar items after import."
+    )
 
 
 class CellarBreakdownItem(BaseModel):

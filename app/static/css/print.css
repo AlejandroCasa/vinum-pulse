@@ -1,0 +1,136 @@
+/* Print Media Styles for Printable Menu Card */
+@page {
+    size: A4 portrait;
+    margin: 14mm 16mm;
+}
+#printable-menu-card.print-fit-one-page {
+    max-width: 700px;
+    margin-inline: auto;
+    padding: 1.25rem 1.75rem;
+    gap: 0;
+}
+#printable-menu-card.print-fit-one-page > * + * {
+    margin-top: 0.85rem;
+}
+#printable-menu-card.print-fit-one-page .print-card-header {
+    padding-bottom: 0.65rem;
+}
+#printable-menu-card.print-fit-one-page #print-card-title {
+    font-size: 1.8rem;
+    line-height: 1.15;
+}
+#printable-menu-card.print-fit-one-page #print-card-subtitle {
+    font-size: 0.8rem;
+}
+#printable-menu-card.print-fit-one-page #print-courses-list > * + * {
+    margin-top: 0.55rem;
+}
+#printable-menu-card.print-fit-one-page .print-course-block {
+    padding-top: 0.55rem;
+}
+#printable-menu-card.print-fit-one-page .print-course-block:first-child {
+    padding-top: 0;
+}
+#printable-menu-card.print-fit-one-page .print-course-block > * + * {
+    margin-top: 0.25rem;
+}
+#printable-menu-card.print-fit-one-page .print-course-block h4 {
+    font-size: 1.12rem;
+    line-height: 1.2;
+}
+#printable-menu-card.print-fit-one-page .print-course-wine-name {
+    font-size: 1.02rem;
+    line-height: 1.2;
+}
+#printable-menu-card.print-fit-one-page .print-course-note {
+    font-size: 0.76rem;
+    line-height: 1.28;
+}
+#printable-menu-card.print-fit-one-page #print-progression-curve-section {
+    padding-top: 0.65rem;
+}
+#printable-menu-card.print-fit-one-page #print-progression-svg {
+    max-height: 132px;
+    width: auto;
+    margin: 0 auto;
+}
+#printable-menu-card.print-fit-one-page .print-card-footer {
+    padding-top: 0.55rem;
+}
+#printable-menu-card.print-hide-curve #print-progression-curve-section {
+    display: none !important;
+}
+@media print {
+    html, body {
+        height: auto !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background-color: #FFFFFF !important;
+        color: #231B16 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    main {
+        display: block !important;
+        max-width: 100% !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    .no-print, .print-hide-price, [data-price], #plan-total-price,
+    #app-header, header, footer, #toast-container, #error-banner,
+    #add-wine-modal, #print-controls-bar,
+    #panel-atlas, #panel-carte, #panel-bodega,
+    #occasion-selector, #plan-inputs-container, #btn-generate-menu-plan,
+    #btn-print-menu, #progression-chart-panel,
+    #menu-plan-results > div:not(#printable-menu-stage) {
+        display: none !important;
+    }
+    #panel-veladas, #evening-planner-section, #menu-plan-results {
+        display: block !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    #printable-menu-stage {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    #printable-menu-card {
+        display: block !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        background-color: #FAF6EE !important;
+        border: 1.5px solid #231B16 !important;
+        box-shadow: none !important;
+        padding: 1.5rem 1.85rem !important;
+        break-inside: auto !important;
+        page-break-inside: auto !important;
+    }
+    body.print-fit-one-page-mode #printable-menu-stage {
+        overflow: visible !important;
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+    }
+    body.print-fit-one-page-mode #printable-menu-card {
+        padding: 1.15rem 1.5rem !important;
+        zoom: var(--print-fit-scale, 1) !important;
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+    }
+    .print-card-header, .print-course-heading,
+    #printable-menu-card h3, #printable-menu-card h4 {
+        break-after: avoid !important;
+        page-break-after: avoid !important;
+    }
+    .print-course-block, .print-group-block, #print-progression-curve-section {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+    }
+}

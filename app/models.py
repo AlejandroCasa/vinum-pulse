@@ -185,6 +185,10 @@ class CellarItemModel(Base):
         String(128), default="Bodega Principal"
     )
     notes: Mapped[str] = mapped_column(Text, default="")
+    personal_rating: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, default=None
+    )
+    tasting_notes: Mapped[str] = mapped_column(Text, default="")
 
     def to_schema(self, wine_profile: WineProfile | None = None) -> CellarItem:
         """Convert ORM row to Pydantic CellarItem."""
@@ -196,5 +200,7 @@ class CellarItemModel(Base):
             purchase_price_eur=self.purchase_price_eur,
             storage_location=self.storage_location,
             notes=self.notes,
+            personal_rating=self.personal_rating,
+            tasting_notes=self.tasting_notes or "",
             wine=wine_profile,
         )

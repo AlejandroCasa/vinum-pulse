@@ -90,7 +90,7 @@ def _resolve_client_ip(scope: Scope) -> str:
 
 def _is_rate_limited_endpoint(method: str, path: str) -> bool:
     """Return True for mutation and compute endpoints subject to rate limiting."""
-    if method in ("POST", "DELETE") and path.startswith("/api/v1/cellar"):
+    if method in ("POST", "PATCH", "DELETE") and path.startswith("/api/v1/cellar"):
         return True
     if method == "POST" and path.startswith("/api/v1/wines"):
         return True

@@ -1,17 +1,28 @@
 """FastAPI web service, Sommelier API, and interactive sensory dashboard."""
 
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, status
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.staticfiles import StaticFiles
 
 from app.catalog import CURATED_DISHES, CURATED_WINES
+from app.cellar_export import (
+    build_cellar_csv_backup,
+    build_cellar_json_backup,
+    parse_cellar_csv_backup,
+)
 from app.database import SessionLocal, engine, settings
 from app.gastronomy_bridge import GastronomyPostgresBridge
+from app.metrics import metrics_registry
 from app.schemas import (
     CellarAnalyticsResponse,
     CellarCreateRequest,
+    CellarImportRequest,
+    CellarImportResponse,
     CellarItem,
+    CellarUpdateRequest,
     Dish,
     DishPairingRequest,
     EveningMenuPlan,
@@ -39,8 +50,11 @@ app = FastAPI(
         "4 Countries), Gastronomic Pairing Engine, Flexible Evening Menu Planner, "
         "and Cellar Analytics Platform."
     ),
-    version="0.4.0",
+    version="1.0.0-rc1",
 )
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 rate_limiter = TokenBucketRateLimiter(
     capacity=settings.rate_limit_capacity,
@@ -71,6 +85,16 @@ sommelier = SommelierEngine(
 def health_check() -> dict[str, str]:
     """Health check endpoint for Kubernetes liveness and readiness probes."""
     return {"status": "ok"}
+
+
+@app.get("/metrics", tags=["Observability"], include_in_schema=True)
+def prometheus_metrics() -> PlainTextResponse:
+    """Expose deterministic Prometheus 0.0.4 metrics for sommelier and cellar state."""
+    payload = metrics_registry.render_prometheus(sommelier)
+    return PlainTextResponse(
+        content=payload,
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
 
 
 @app.get("/api/v1/wines", response_model=list[WineProfile], tags=["Catalog"])
@@ -120,12 +144,14 @@ def list_wines(
 def create_wine(payload: WineCreateRequest) -> WineProfile:
     """Register a wine in the global catalog with deterministic 5D analysis."""
     try:
-        return sommelier.create_wine(payload)
+        created = sommelier.create_wine(payload)
     except ValueError as exc:
         raise HTTPException(
             status_code=422,
             detail=str(exc),
         ) from exc
+    metrics_registry.record_wine_created()
+    return created
 
 
 @app.get("/api/v1/dishes", response_model=list[Dish], tags=["Catalog"])
@@ -203,12 +229,18 @@ def recommend_pairing(request: DishPairingRequest) -> PairingRecommendation:
             detail=f"Dish '{request.dish_id}' not found in gastronomic catalog.",
         )
     try:
-        return sommelier.recommend_pairing(request)
+        recommendation = sommelier.recommend_pairing(request)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
+    metrics_registry.record_pairing(
+        appellation=recommendation.primary_wine.appellation,
+        country=recommendation.primary_wine.country,
+        compatibility_score=recommendation.compatibility_score,
+    )
+    return recommendation
 
 
 @app.post(
@@ -217,14 +249,20 @@ def recommend_pairing(request: DishPairingRequest) -> PairingRecommendation:
     tags=["Pairing Engine"],
 )
 def plan_evening_menu(request: EveningMenuRequest) -> EveningMenuPlan:
-    """Design a 3-course evening wine progression within a global budget."""
+    """Design a 3-to-7 course evening wine progression within a global budget."""
     try:
-        return sommelier.plan_evening_menu(request)
+        plan = sommelier.plan_evening_menu(request)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
+    metrics_registry.record_menu_plan(
+        occasion=plan.occasion,
+        courses=len(plan.courses),
+        groups=len(plan.bottle_groups) if plan.bottle_groups else plan.total_bottles,
+    )
+    return plan
 
 
 # --- Personal Cellar Endpoints ---
@@ -246,6 +284,59 @@ def get_cellar_analytics(user_id: str = "sommelier") -> CellarAnalyticsResponse:
     return sommelier.get_cellar_analytics(user_id=user_id)
 
 
+@app.get("/api/v1/cellar/export", tags=["Cellar"])
+def export_cellar_backup(
+    format: Literal["json", "csv"] = Query(
+        default="json", description="Export format: 'json' or 'csv'."
+    ),
+    user_id: str = "sommelier",
+) -> Response:
+    """Export personal cellar inventory and tasting notes as JSON or CSV."""
+    items = sommelier.get_cellar(user_id=user_id)
+    if format == "csv":
+        csv_content = build_cellar_csv_backup(items)
+        return Response(
+            content=csv_content,
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": 'attachment; filename="vinum-pulse-bodega.csv"'
+            },
+        )
+    backup_payload = build_cellar_json_backup(items, user_id=user_id)
+    return JSONResponse(
+        content=backup_payload,
+        headers={
+            "Content-Disposition": 'attachment; filename="vinum-pulse-bodega.json"'
+        },
+    )
+
+
+@app.post(
+    "/api/v1/cellar/import",
+    response_model=CellarImportResponse,
+    tags=["Cellar"],
+)
+def import_cellar_backup(
+    payload: CellarImportRequest, user_id: str = "sommelier"
+) -> CellarImportResponse:
+    """Import a portable JSON or CSV backup into the user's personal cellar."""
+    try:
+        entries = (
+            list(payload.items)
+            if payload.items is not None
+            else parse_cellar_csv_backup(payload.raw_csv or "")
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    imported, skipped, current_items = sommelier.import_cellar_items(
+        entries, user_id=user_id
+    )
+    return CellarImportResponse(imported=imported, skipped=skipped, items=current_items)
+
+
 @app.post("/api/v1/cellar", response_model=CellarItem, tags=["Cellar"])
 def add_to_cellar(
     payload: CellarCreateRequest, user_id: str = "sommelier"
@@ -253,6 +344,24 @@ def add_to_cellar(
     """Add or increment wine bottles in personal cellar."""
     try:
         return sommelier.add_to_cellar(payload=payload, user_id=user_id)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+
+@app.patch("/api/v1/cellar/{item_id}", response_model=CellarItem, tags=["Cellar"])
+def update_cellar_entry(
+    item_id: str,
+    payload: CellarUpdateRequest,
+    user_id: str = "sommelier",
+) -> CellarItem:
+    """Update personal 1-5 star rating, tasting notes, or shelf location."""
+    try:
+        return sommelier.update_cellar_item(
+            item_id=item_id, payload=payload, user_id=user_id
+        )
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
