@@ -110,6 +110,8 @@ class SecurityHeadersMiddleware:
             await self.app(scope, receive, send)
             return
 
+        path = str(scope.get("path", ""))
+
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", ()))
@@ -117,6 +119,8 @@ class SecurityHeadersMiddleware:
                 for key, val in SECURITY_HEADERS:
                     if key not in existing:
                         headers.append((key, val))
+                if path.startswith("/static/") and b"cache-control" not in existing:
+                    headers.append((b"cache-control", b"no-cache"))
                 message["headers"] = headers
             await send(message)
 

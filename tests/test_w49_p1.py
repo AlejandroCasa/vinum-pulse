@@ -30,6 +30,7 @@ def test_modular_frontend_static_assets_and_ui_controls() -> None:
     assert 'id="btn-cellar-import-backup"' in html
     assert 'id="cellar-rating-input"' in html
     assert 'id="cellar-tasting-notes-input"' in html
+    assert "/static/js/main.js?v=" in html
 
     for asset in (
         "/static/css/main.css",
@@ -45,6 +46,7 @@ def test_modular_frontend_static_assets_and_ui_controls() -> None:
     ):
         res = client.get(asset)
         assert res.status_code == 200, f"Expected 200 for {asset}"
+        assert res.headers.get("cache-control") == "no-cache"
         assert len(res.text) > 50
 
 
