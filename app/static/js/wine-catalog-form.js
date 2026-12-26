@@ -102,6 +102,7 @@ export async function handleCreateWineSubmit() {
         state.actions.populateCatalogFilters();
         state.actions.renderWineCatalog();
         state.actions.populateCellarWineSelect();
+        state.actions.populatePlannerWineFilters();
         populateKnownWineriesDatalist();
         await Promise.all([
             state.actions.fetchRecommendation(),

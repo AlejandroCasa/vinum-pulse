@@ -108,7 +108,7 @@ def test_prometheus_metrics_endpoint_tracks_pairings_plans_and_cellar(
     assert "text/plain" in metrics_res.headers["content-type"]
     body = metrics_res.text
     assert "vinum_pulse_catalog_wines_total{" in body
-    assert "vinum_pulse_catalog_regions_total 34" in body
+    assert "vinum_pulse_catalog_regions_total 35" in body
     assert "vinum_pulse_wines_created_total 1" in body
     assert "vinum_pulse_pairing_queries_total{" in body
     assert "vinum_pulse_pairing_compatibility_score_count 1" in body

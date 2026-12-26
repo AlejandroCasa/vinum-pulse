@@ -180,17 +180,28 @@ def blend_sensory_profiles(dishes: list[Dish]) -> SensoryRadar:
 
 
 def build_progression_summary(
-    wines: list[WineProfile], valid: bool, total_courses: int | None = None
+    wines: list[WineProfile],
+    valid: bool,
+    total_courses: int | None = None,
+    applied_appellation: str | None = None,
+    forced_wine: WineProfile | None = None,
 ) -> str:
     """Generate concise editorial narrative of a 1-to-7 bottle sensory trajectory."""
     n_bottles = len(wines)
     n_courses = total_courses or n_bottles
+    context_notes: list[str] = []
+    if applied_appellation:
+        context_notes.append(f"monográfico en {applied_appellation}")
+    if forced_wine is not None:
+        context_notes.append(f"con {forced_wine.name} ({forced_wine.vintage}) fijado")
+    suffix = f" ({'; '.join(context_notes)})." if context_notes else "."
+
     if n_bottles == 1:
         sole = wines[0]
         return (
             f"Velada armonizada con 1 botella versátil ({sole.name}, "
             f"{sole.appellation}) seleccionada para acompañar los {n_courses} "
-            "pases de forma continua."
+            f"pases de forma continua{suffix}"
         )
 
     first = wines[0]
@@ -206,12 +217,12 @@ def build_progression_summary(
             f"Progresión armónica en {stage_note}: iniciamos con la frescura ágil de "
             f"{first.name} ({first.appellation}), crecemos hacia la estructura de "
             f"{mid.name} ({mid.appellation}), y culminamos con la riqueza envolvente "
-            f"de {last.name} ({last.appellation})."
+            f"de {last.name} ({last.appellation}){suffix}"
         )
     names = ", ".join(w.name for w in wines[:-1])
     return (
         f"Progresión audaz de contrastes en {stage_note} entre {names} y {last.name}, "
-        "con alternancia de sensaciones diseñada para realzar cada plato."
+        f"con alternancia de sensaciones diseñada para realzar cada plato{suffix}"
     )
 
 
@@ -272,20 +283,228 @@ def _resolve_bottle_groups(
 
 
 def check_budget_viability(
-    wines: list[WineProfile], total_budget_eur: float, bottle_count: int
+    wines: list[WineProfile],
+    total_budget_eur: float,
+    bottle_count: int,
+    region_label: str | None = None,
 ) -> None:
     """Ensure catalog has enough wines and budget covers the cheapest N bottles."""
     if len(wines) < bottle_count:
+        scope = f"in region '{region_label}'" if region_label else "in catalog"
         raise ValueError(
-            f"Not enough wines in catalog to plan a {bottle_count}-bottle menu."
+            f"Not enough wines {scope} ({len(wines)} available) to plan a "
+            f"{bottle_count}-bottle menu."
         )
     cheapest = sorted(wines, key=lambda w: w.price_eur)[:bottle_count]
     min_budget = sum(w.price_eur for w in cheapest)
     if total_budget_eur < min_budget:
+        scope = f" in region '{region_label}'" if region_label else ""
         raise ValueError(
             f"Total budget of {total_budget_eur:.2f} EUR is insufficient for a "
-            f"{bottle_count}-bottle evening menu plan."
+            f"{bottle_count}-bottle evening menu plan{scope} "
+            f"(minimum {min_budget:.2f} EUR)."
         )
+
+
+def _resolve_candidate_pool(
+    engine: SommelierEngine,
+    preferred_appellation: str | None,
+) -> tuple[list[WineProfile], str | None]:
+    """Return candidate wines optionally restricted to a single appellation."""
+    if not preferred_appellation or not preferred_appellation.strip():
+        return engine.get_wines(limit=500), None
+
+    needle = preferred_appellation.strip()
+    matches = engine.get_wines(appellation=needle, limit=500)
+    exact = [w for w in matches if w.appellation.strip().lower() == needle.lower()]
+    pool = exact if exact else matches
+    if not pool:
+        raise ValueError(f"No wines found for region '{needle}' in catalog.")
+    return pool, pool[0].appellation
+
+
+def _resolve_forced_wine(
+    engine: SommelierEngine,
+    forced_wine_id: str | None,
+) -> WineProfile | None:
+    """Look up an explicitly forced wine ID across the full catalog."""
+    if not forced_wine_id or not forced_wine_id.strip():
+        return None
+    wine = engine.get_wine_by_id(forced_wine_id.strip())
+    if wine is None:
+        raise ValueError(f"Forced wine '{forced_wine_id}' not found in catalog.")
+    return wine
+
+
+def _find_pinned_group_index(
+    groups: list[_ResolvedGroup], course_index: int | None
+) -> int | None:
+    """Find the bottle group index covering the requested 0-based course index."""
+    if course_index is None:
+        return None
+    for g_idx, grp in enumerate(groups):
+        if course_index in grp.course_indices:
+            return g_idx
+    return None
+
+
+def _check_forced_viability(
+    other_pool: list[WineProfile],
+    forced_wine: WineProfile,
+    budget: float,
+    bottle_count: int,
+    region_label: str | None,
+) -> None:
+    """Validate budget and remaining pool size when one bottle is forced."""
+    if forced_wine.price_eur > budget + 1e-6:
+        raise ValueError(
+            f"Total budget of {budget:.2f} EUR is insufficient to include forced "
+            f"wine '{forced_wine.name}' ({forced_wine.price_eur:.2f} EUR)."
+        )
+    remaining_slots = bottle_count - 1
+    if remaining_slots == 0:
+        return
+    if len(other_pool) < remaining_slots:
+        scope = f"in region '{region_label}'" if region_label else "in catalog"
+        raise ValueError(
+            f"Not enough complementary wines {scope} ({len(other_pool)} available) "
+            f"to complete a {bottle_count}-bottle menu with '{forced_wine.name}'."
+        )
+    min_others = sum(
+        w.price_eur
+        for w in sorted(other_pool, key=lambda w: w.price_eur)[:remaining_slots]
+    )
+    min_total = forced_wine.price_eur + min_others
+    if budget + 1e-6 < min_total:
+        raise ValueError(
+            f"Total budget of {budget:.2f} EUR is insufficient for a "
+            f"{bottle_count}-bottle evening menu plan including '{forced_wine.name}' "
+            f"(minimum {min_total:.2f} EUR)."
+        )
+
+
+def _compute_forced_suffix_min_costs(
+    other_sorted_prices: list[float],
+    forced_price: float,
+    bottle_count: int,
+    pinned_idx: int,
+) -> list[float]:
+    """Compute minimum remaining cost after each group index with one pinned bottle."""
+    suffix: list[float] = []
+    for idx in range(bottle_count):
+        remaining_after = bottle_count - 1 - idx
+        if idx < pinned_idx:
+            free_after = remaining_after - 1
+            suffix.append(forced_price + sum(other_sorted_prices[:free_after]))
+        else:
+            suffix.append(sum(other_sorted_prices[:remaining_after]))
+    return suffix
+
+
+def _greedy_forced_fallback(
+    other_pool: list[WineProfile],
+    groups: list[_ResolvedGroup],
+    engine: SommelierEngine,
+    budget: float,
+    forced_wine: WineProfile,
+    pinned_idx: int,
+) -> list[tuple[WineProfile, float]]:
+    """Deterministic budget-safe fallback honoring a forced wine at pinned_idx."""
+    free_groups = [(idx, grp) for idx, grp in enumerate(groups) if idx != pinned_idx]
+    free_selected = _greedy_budget_fallback(
+        other_pool,
+        [grp for _, grp in free_groups],
+        engine,
+        budget - forced_wine.price_eur,
+    )
+    forced_score = engine.compute_compatibility_score(
+        groups[pinned_idx].blended_sensory, forced_wine.sensory
+    )
+    result: list[tuple[WineProfile, float]] = [(forced_wine, forced_score)] * len(
+        groups
+    )
+    for (orig_idx, _), pick in zip(free_groups, free_selected, strict=True):
+        result[orig_idx] = pick
+    return result
+
+
+def _run_pinned_beam(
+    other_pool: list[WineProfile],
+    groups: list[_ResolvedGroup],
+    engine: SommelierEngine,
+    budget: float,
+    forced_wine: WineProfile,
+    pinned_idx: int,
+) -> tuple[float, list[tuple[WineProfile, float]]]:
+    """Run beam search with forced_wine fixed at pinned_idx."""
+    m = len(groups)
+    other_prices = sorted(w.price_eur for w in other_pool)
+    free_slots = m - 1
+    min_other_free = sum(other_prices[: max(0, free_slots - 1)])
+    max_free_single = budget - forced_wine.price_eur - min_other_free
+    suffix_min = _compute_forced_suffix_min_costs(
+        other_prices, forced_wine.price_eur, m, pinned_idx
+    )
+
+    beam: list[_BeamState] = [(0.0, 0.0, frozenset(), [])]
+    for idx, grp in enumerate(groups):
+        if idx == pinned_idx:
+            forced_score = engine.compute_compatibility_score(
+                grp.blended_sensory, forced_wine.sensory
+            )
+            candidates = [(forced_score, forced_wine)]
+        else:
+            candidates = get_target_candidates(
+                other_pool, grp.blended_sensory, engine, max_free_single
+            )
+        beam = _expand_beam_step(
+            beam=beam,
+            candidates=candidates,
+            budget=budget,
+            remaining_min=suffix_min[idx],
+            is_closing=grp.is_closing,
+        )
+        if not beam:
+            fallback = _greedy_forced_fallback(
+                other_pool, groups, engine, budget, forced_wine, pinned_idx
+            )
+            return sum(sc for _, sc in fallback), fallback
+    return beam[0][0], beam[0][3]
+
+
+def _select_with_forced_wine(
+    engine: SommelierEngine,
+    pool: list[WineProfile],
+    groups: list[_ResolvedGroup],
+    budget: float,
+    forced_wine: WineProfile,
+    forced_course_index: int | None,
+    region_label: str | None,
+) -> list[tuple[WineProfile, float]]:
+    """Select M distinct wines guaranteeing forced_wine appears in the optimal slot."""
+    other_pool = [w for w in pool if w.id != forced_wine.id]
+    _check_forced_viability(other_pool, forced_wine, budget, len(groups), region_label)
+
+    pinned_idx = _find_pinned_group_index(groups, forced_course_index)
+    candidate_slots = (
+        [pinned_idx] if pinned_idx is not None else list(range(len(groups)))
+    )
+
+    best_score = -1.0
+    best_selection: list[tuple[WineProfile, float]] = []
+    for slot_idx in candidate_slots:
+        total_score, selection = _run_pinned_beam(
+            other_pool=other_pool,
+            groups=groups,
+            engine=engine,
+            budget=budget,
+            forced_wine=forced_wine,
+            pinned_idx=slot_idx,
+        )
+        if total_score > best_score:
+            best_score = total_score
+            best_selection = selection
+    return best_selection
 
 
 def get_target_candidates(
@@ -397,11 +616,28 @@ def select_group_wines(
     engine: SommelierEngine,
     groups: list[_ResolvedGroup],
     budget: float,
+    candidate_pool: list[WineProfile] | None = None,
+    region_label: str | None = None,
+    forced_wine: WineProfile | None = None,
+    forced_course_index: int | None = None,
 ) -> list[tuple[WineProfile, float]]:
     """Select M distinct wines (one per bottle group) maximizing pairing & flow."""
-    all_wines = engine.get_wines(limit=500)
+    all_wines = (
+        candidate_pool if candidate_pool is not None else engine.get_wines(limit=500)
+    )
+    if forced_wine is not None:
+        return _select_with_forced_wine(
+            engine=engine,
+            pool=all_wines,
+            groups=groups,
+            budget=budget,
+            forced_wine=forced_wine,
+            forced_course_index=forced_course_index,
+            region_label=region_label,
+        )
+
     m = len(groups)
-    check_budget_viability(all_wines, budget, m)
+    check_budget_viability(all_wines, budget, m, region_label=region_label)
 
     sorted_prices = sorted(w.price_eur for w in all_wines)
     min_others = sum(sorted_prices[: m - 1])
@@ -454,16 +690,22 @@ def _build_course_sommelier_note(
     )
 
 
-def _build_group_sommelier_note(grp: _ResolvedGroup, wine: WineProfile) -> str:
+def _build_group_sommelier_note(
+    grp: _ResolvedGroup,
+    wine: WineProfile,
+    is_forced: bool = False,
+) -> str:
     """Generate bottle-group level rationale covering all accompanied dishes."""
     dish_list = " + ".join(dish.name for _, dish in grp.course_items)
+    forced_prefix = "[Vino fijado por ti] " if is_forced else ""
     if len(grp.course_items) == 1:
         return (
-            f"Botella dedicada para {dish_list} con {wine.name} ({wine.appellation})."
+            f"{forced_prefix}Botella dedicada para {dish_list} "
+            f"con {wine.name} ({wine.appellation})."
         )
     return (
-        f"Vino puente optimizado para acompañar conjuntamente {dish_list} "
-        f"con {wine.name} ({wine.appellation})."
+        f"{forced_prefix}Vino puente optimizado para acompañar conjuntamente "
+        f"{dish_list} con {wine.name} ({wine.appellation})."
     )
 
 
@@ -504,6 +746,7 @@ def _assemble_courses_and_groups(
     groups: list[_ResolvedGroup],
     selected_wines: list[tuple[WineProfile, float]],
     total_courses: int,
+    forced_wine_id: str | None = None,
 ) -> tuple[list[EveningCoursePairing], list[EveningBottleGroup]]:
     """Expand group wine selections into course pairings and bottle group cards."""
     by_course_idx: dict[int, EveningCoursePairing] = {}
@@ -564,7 +807,9 @@ def _assemble_courses_and_groups(
                 uncork_tip=compute_uncork_tip(wine),
                 vintage_semaphore=sem,
                 vintage_status_label=win_label,
-                sommelier_note=_build_group_sommelier_note(grp, wine),
+                sommelier_note=_build_group_sommelier_note(
+                    grp, wine, is_forced=(wine.id == forced_wine_id)
+                ),
             )
         )
 
@@ -575,10 +820,22 @@ def _assemble_courses_and_groups(
 def build_evening_menu_plan(
     engine: SommelierEngine, request: EveningMenuRequest
 ) -> EveningMenuPlan:
-    """Design a 3-to-7 course evening wine progression with optional grouping."""
+    """Design a 3-to-7 course evening wine progression with optional filters."""
     course_dishes = validate_course_dishes(engine, request)
     groups = _resolve_bottle_groups(request, course_dishes)
-    selected = select_group_wines(engine, groups, request.total_budget_eur)
+    pool, applied_appellation = _resolve_candidate_pool(
+        engine, request.preferred_appellation
+    )
+    forced_wine = _resolve_forced_wine(engine, request.forced_wine_id)
+    selected = select_group_wines(
+        engine=engine,
+        groups=groups,
+        budget=request.total_budget_eur,
+        candidate_pool=pool,
+        region_label=applied_appellation,
+        forced_wine=forced_wine,
+        forced_course_index=request.forced_wine_course_index,
+    )
     total_courses = len(course_dishes)
 
     pairings, bottle_groups = _assemble_courses_and_groups(
@@ -586,6 +843,7 @@ def build_evening_menu_plan(
         groups=groups,
         selected_wines=selected,
         total_courses=total_courses,
+        forced_wine_id=forced_wine.id if forced_wine else None,
     )
 
     wines = [wine for wine, _ in selected]
@@ -609,9 +867,15 @@ def build_evening_menu_plan(
         average_compatibility_score=avg_score,
         progression_valid=progression_valid,
         progression_summary=build_progression_summary(
-            wines, progression_valid, total_courses=total_courses
+            wines,
+            progression_valid,
+            total_courses=total_courses,
+            applied_appellation=applied_appellation,
+            forced_wine=forced_wine,
         ),
         courses=pairings,
         bottle_groups=bottle_groups,
         printable_card_title=f"Menú Maridaje Sommelier · {request.occasion}",
+        applied_appellation=applied_appellation,
+        forced_wine_id=forced_wine.id if forced_wine else None,
     )

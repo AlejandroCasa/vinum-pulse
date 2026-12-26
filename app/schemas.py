@@ -790,6 +790,30 @@ class EveningMenuRequest(BaseModel):
         gt=0.0,
         description="Total combined budget in EUR for the evening menu plan.",
     )
+    preferred_appellation: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Optional appellation/D.O. filter restricting recommended bottles "
+            "to a single wine region."
+        ),
+    )
+    forced_wine_id: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Optional catalog wine ID that must be included in the evening menu."
+        ),
+    )
+    forced_wine_course_index: int | None = Field(
+        default=None,
+        ge=0,
+        le=6,
+        description=(
+            "Optional 0-based course index where 'forced_wine_id' must be served. "
+            "When omitted, the planner places the forced wine in its best-matching bottle group."
+        ),
+    )
 
     def _has_valid_inline_groups(self) -> bool:
         """Check whether inline course_groups provide 3 to 7 dishes without top-level courses."""
@@ -802,23 +826,41 @@ class EveningMenuRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_course_definition(self) -> "EveningMenuRequest":
-        """Validate flexible courses, grouped courses, or legacy 3-course input."""
+        """Validate flexible courses, grouped courses, legacy input, and forced wine."""
         if self.courses is not None:
             self._validate_group_indices(len(self.courses))
+            self._validate_forced_wine_options(len(self.courses))
             return self
         if self.course_groups is not None:
             if self._has_valid_inline_groups():
+                total = sum(len(g.courses) for g in self.course_groups if g.courses)
+                self._validate_forced_wine_options(total)
                 return self
             raise ValueError(
                 "Inline 'course_groups' without 'courses' must provide 'courses' "
                 "in every group totaling 3 to 7 dishes."
             )
         if self.starter_dish_id and self.main_dish_id and self.dessert_dish_id:
+            self._validate_forced_wine_options(3)
             return self
         raise ValueError(
             "Provide either 'courses' (3 to 7 items), 'course_groups', or all three "
             "legacy fields ('starter_dish_id', 'main_dish_id', 'dessert_dish_id')."
         )
+
+    def _validate_forced_wine_options(self, course_count: int) -> None:
+        """Validate optional forced wine index bounds and pairing dependency."""
+        if self.forced_wine_course_index is None:
+            return
+        if not self.forced_wine_id:
+            raise ValueError(
+                "'forced_wine_course_index' requires 'forced_wine_id' to be set."
+            )
+        if self.forced_wine_course_index >= course_count:
+            raise ValueError(
+                f"'forced_wine_course_index' {self.forced_wine_course_index} "
+                f"out of range for {course_count} courses."
+            )
 
     def _validate_group_indices(self, course_count: int) -> None:
         """Ensure course_groups indices stay within range and do not overlap."""
@@ -944,4 +986,12 @@ class EveningMenuPlan(BaseModel):
     )
     printable_card_title: str = Field(
         ..., description="Editorial title for the printable guest menu card."
+    )
+    applied_appellation: str | None = Field(
+        default=None,
+        description="Applied regional D.O./appellation filter, when requested.",
+    )
+    forced_wine_id: str | None = Field(
+        default=None,
+        description="Catalog wine ID explicitly forced into this menu plan, when requested.",
     )

@@ -92,13 +92,120 @@ export function syncPlannerBudgetControls() {
     const slider = document.getElementById("plan-budget-slider");
     const valLabel = document.getElementById("plan-budget-value");
     if (slider && valLabel) {
-        const minSuggested = bottleCount * 20;
+        const minSuggested = bottleCount * 10;
         if (parseFloat(slider.value) < minSuggested) {
             const bumped = Math.min(500, Math.ceil(minSuggested / 5) * 5);
             slider.value = bumped;
             valLabel.textContent = `${bumped} €`;
         }
     }
+}
+
+export function syncPlannerForcedCourseOptions() {
+    const courseSel = document.getElementById("plan-forced-wine-course");
+    if (!courseSel) return;
+    if (
+        state.plannerForcedWineCourseIdx !== "" &&
+        parseInt(state.plannerForcedWineCourseIdx, 10) >= plannerCourses.length
+    ) {
+        state.plannerForcedWineCourseIdx = "";
+    }
+    const opts = [
+        `<option value="">Mejor pase automático (sumiller)</option>`,
+        ...plannerCourses.map((c, idx) => {
+            const dish = state.allDishes.find(d => d.id === c.dish_id);
+            const dishLabel = dish ? ` — ${dish.name}` : "";
+            const selected = String(idx) === String(state.plannerForcedWineCourseIdx) ? "selected" : "";
+            return `<option value="${idx}" ${selected}>${idx + 1}.º Pase · ${escapeHtml(c.course_type)}${escapeHtml(dishLabel)}</option>`;
+        })
+    ];
+    courseSel.innerHTML = opts.join("");
+    courseSel.disabled = !state.plannerForcedWineId;
+}
+
+function updatePlannerFilterResetButton() {
+    const resetBtn = document.getElementById("btn-plan-reset-filters");
+    if (!resetBtn) return;
+    const hasFilter = Boolean(state.plannerPreferredAppellation || state.plannerForcedWineId);
+    resetBtn.classList.toggle("hidden", !hasFilter);
+}
+
+export function populatePlannerWineFilters() {
+    const regionSel = document.getElementById("plan-region-filter");
+    if (regionSel && state.allRegions.length > 0) {
+        const byCountry = new Map();
+        state.allRegions.forEach(r => {
+            const c = r.country || "España";
+            if (!byCountry.has(c)) byCountry.set(c, []);
+            byCountry.get(c).push(r);
+        });
+        const countryOrder = ["España", "Francia", "Italia", "Inglaterra"];
+        const orderedCountries = [
+            ...countryOrder.filter(c => byCountry.has(c)),
+            ...[...byCountry.keys()].filter(c => !countryOrder.includes(c)).sort()
+        ];
+        const groupsHtml = orderedCountries.map(country => {
+            const items = byCountry.get(country)
+                .slice()
+                .sort((a, b) => a.appellation.localeCompare(b.appellation, "es"));
+            const opts = items.map(r => {
+                const selected = r.appellation === state.plannerPreferredAppellation ? "selected" : "";
+                return `<option value="${escapeHtml(r.appellation)}" ${selected}>${escapeHtml(r.appellation)} (${r.wine_count} vinos)</option>`;
+            }).join("");
+            return `<optgroup label="${escapeHtml(country)}">${opts}</optgroup>`;
+        }).join("");
+        regionSel.innerHTML = `<option value="">Todas las regiones (Europa)</option>${groupsHtml}`;
+    }
+
+    populatePlannerForcedWineSelect();
+    syncPlannerForcedCourseOptions();
+    updatePlannerFilterResetButton();
+}
+
+export function populatePlannerForcedWineSelect() {
+    const wineSel = document.getElementById("plan-forced-wine-select");
+    if (!wineSel || state.allWines.length === 0) return;
+
+    const query = (state.plannerForcedWineQuery || "").trim().toLowerCase();
+    const selectedId = state.plannerForcedWineId || "";
+    const filtered = state.allWines.filter(w => {
+        if (w.id === selectedId) return true;
+        if (!query) return true;
+        const hay = `${w.name} ${w.winery} ${w.appellation} ${w.country} ${w.vintage}`.toLowerCase();
+        return hay.includes(query);
+    }).slice().sort((a, b) => a.name.localeCompare(b.name, "es"));
+
+    const renderOpt = (w) => {
+        const selected = w.id === selectedId ? "selected" : "";
+        return `<option value="${escapeHtml(w.id)}" ${selected}>${escapeHtml(w.name)} (${escapeHtml(w.vintage)}) · ${escapeHtml(w.appellation)} · ${(w.price_eur || 0).toFixed(2)} €</option>`;
+    };
+
+    let optionsHtml = `<option value="">Sin vino forzado (selección libre)</option>`;
+    if (state.plannerPreferredAppellation && !query) {
+        const inRegion = filtered.filter(w => w.appellation === state.plannerPreferredAppellation);
+        const others = filtered.filter(w => w.appellation !== state.plannerPreferredAppellation);
+        if (inRegion.length > 0) {
+            optionsHtml += `<optgroup label="★ ${escapeHtml(state.plannerPreferredAppellation)}">${inRegion.map(renderOpt).join("")}</optgroup>`;
+        }
+        if (others.length > 0) {
+            optionsHtml += `<optgroup label="Resto del catálogo">${others.map(renderOpt).join("")}</optgroup>`;
+        }
+    } else {
+        optionsHtml += filtered.map(renderOpt).join("");
+    }
+    wineSel.innerHTML = optionsHtml;
+    updatePlannerFilterResetButton();
+}
+
+export function resetPlannerWineFilters() {
+    state.plannerPreferredAppellation = "";
+    state.plannerForcedWineId = "";
+    state.plannerForcedWineCourseIdx = "";
+    state.plannerForcedWineQuery = "";
+    const searchEl = document.getElementById("plan-forced-wine-search");
+    if (searchEl) searchEl.value = "";
+    populatePlannerWineFilters();
+    generateMenuPlan();
 }
 
 function buildDishOptionsForCourseType(courseType, selectedId) {
@@ -181,6 +288,7 @@ export function renderPlannerCourses() {
         sel.addEventListener("change", (e) => {
             const idx = parseInt(sel.getAttribute("data-course-dish-idx"), 10);
             plannerCourses[idx].dish_id = e.target.value;
+            syncPlannerForcedCourseOptions();
             generateMenuPlan();
         });
     });
@@ -202,6 +310,8 @@ export function renderPlannerCourses() {
             }
         });
     });
+
+    syncPlannerForcedCourseOptions();
 }
 
 export function addPlannerCourse() {
@@ -280,7 +390,20 @@ export function populatePlannerSelects() {
     renderPlannerCourses();
 }
 
+function showPlannerError(message) {
+    const banner = document.getElementById("plan-error-banner");
+    if (!banner) return;
+    if (!message) {
+        banner.textContent = "";
+        banner.classList.add("hidden");
+        return;
+    }
+    banner.textContent = message;
+    banner.classList.remove("hidden");
+}
+
 export async function generateMenuPlan() {
+    showPlannerError("");
     const budget = parseFloat(document.getElementById("plan-budget-slider")?.value || "110");
     const coursesPayload = plannerCourses.map(c => ({
         course_type: c.course_type,
@@ -296,6 +419,15 @@ export async function generateMenuPlan() {
     if (courseGroupsPayload) {
         payload.course_groups = courseGroupsPayload;
     }
+    if (state.plannerPreferredAppellation) {
+        payload.preferred_appellation = state.plannerPreferredAppellation;
+    }
+    if (state.plannerForcedWineId) {
+        payload.forced_wine_id = state.plannerForcedWineId;
+        if (state.plannerForcedWineCourseIdx !== "") {
+            payload.forced_wine_course_index = parseInt(state.plannerForcedWineCourseIdx, 10);
+        }
+    }
 
     try {
         const res = await fetch("/api/v1/pairings/menu-plan", {
@@ -309,6 +441,12 @@ export async function generateMenuPlan() {
             renderMenuPlanResults(data);
             return;
         }
+        const errBody = await res.json().catch(() => ({}));
+        const detail = typeof errBody.detail === "string"
+            ? errBody.detail
+            : "No se pudo diseñar la velada con las restricciones actuales. Prueba a subir el presupuesto, agrupar pases o cambiar de región.";
+        showPlannerError(detail);
+        return;
     } catch (err) {
         console.warn("Endpoint /api/v1/pairings/menu-plan no disponible:", err);
     }
@@ -477,6 +615,7 @@ export function renderMenuPlanResults(data) {
         const vintageLabel = grp.vintage_status_label || "En su cumbre hoy";
         const semaphore = grp.vintage_semaphore || "green";
         const isMulti = grp.dish_names.length > 1;
+        const isForced = Boolean(data.forced_wine_id && wine.id === data.forced_wine_id);
 
         let badgeColorClass = "bg-sage/15 text-sage border-sage/30";
         if (semaphore === "gold") badgeColorClass = "bg-brass/15 text-brass border-brass/30";
@@ -490,10 +629,13 @@ export function renderMenuPlanResults(data) {
         `).join("");
 
         return `
-            <div class="bg-cream border ${isMulti ? "border-bordeaux/35" : "border-espresso/15"} rounded p-5 space-y-4 flex flex-col justify-between shadow-2xs">
+            <div class="bg-cream border ${isForced ? "border-bordeaux ring-1 ring-bordeaux/25" : (isMulti ? "border-bordeaux/35" : "border-espresso/15")} rounded p-5 space-y-4 flex flex-col justify-between shadow-2xs">
                 <div class="space-y-3">
                     <div class="flex items-center justify-between gap-2 border-b border-espresso/10 pb-2">
-                        <span class="text-xs font-mono text-bordeaux uppercase tracking-wider font-semibold">${escapeHtml(grp.group_label)}</span>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-xs font-mono text-bordeaux uppercase tracking-wider font-semibold">${escapeHtml(grp.group_label)}</span>
+                            ${isForced ? `<span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-bordeaux text-cream uppercase tracking-wide">★ Vino elegido</span>` : ""}
+                        </div>
                         <span class="text-[10px] font-mono px-2 py-0.5 rounded border ${badgeColorClass} font-medium">
                             ${escapeHtml(vintageLabel)}
                         </span>

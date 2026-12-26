@@ -705,6 +705,39 @@
 
                     <div id="plan-courses-builder" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
 
+                    <!-- Preferencias de Región y Vino Fijado -->
+                    <div id="plan-preferences-bar" class="pt-4 border-t border-espresso/10 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-[11px] font-mono text-walnut uppercase tracking-wider">Restricciones del Sumiller (Opcional)</span>
+                            <button type="button" id="btn-plan-reset-filters" class="hidden px-2 py-0.5 rounded border border-bordeaux/35 text-[10px] font-mono text-bordeaux hover:bg-bordeaux hover:text-cream transition cursor-pointer">
+                                &times; Limpiar filtros
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                            <div class="space-y-1">
+                                <label for="plan-region-filter" class="block text-[10px] font-mono text-walnut uppercase tracking-wide">Solo vinos de una región / D.O.</label>
+                                <select id="plan-region-filter" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-2 text-xs font-mono text-espresso focus:border-bordeaux focus:ring-0">
+                                    <option value="">Todas las regiones (Europa)</option>
+                                </select>
+                            </div>
+                            <div class="space-y-1">
+                                <label for="plan-forced-wine-select" class="block text-[10px] font-mono text-walnut uppercase tracking-wide">Forzar un vino en la velada</label>
+                                <input id="plan-forced-wine-search" type="search" placeholder="Filtrar vino o bodega (ej. Carabal)..." class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-xs font-sans text-espresso placeholder:text-walnut/60 focus:border-bordeaux focus:ring-0" />
+                                <select id="plan-forced-wine-select" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-2 text-xs font-serif text-espresso focus:border-bordeaux focus:ring-0">
+                                    <option value="">Sin vino forzado (selección libre)</option>
+                                </select>
+                            </div>
+                            <div class="space-y-1">
+                                <label for="plan-forced-wine-course" class="block text-[10px] font-mono text-walnut uppercase tracking-wide">Pase para el vino forzado</label>
+                                <select id="plan-forced-wine-course" disabled class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-2 text-xs font-mono text-espresso disabled:opacity-50 disabled:cursor-not-allowed focus:border-bordeaux focus:ring-0">
+                                    <option value="">Mejor pase automático (sumiller)</option>
+                                </select>
+                                <p class="text-[10px] font-sans text-walnut/80 leading-snug">Déjalo en automático para que el sumiller elija el pase donde mejor brille.</p>
+                            </div>
+                        </div>
+                        <div id="plan-error-banner" role="alert" class="hidden rounded border border-amber-400 bg-amber-50 px-3.5 py-2.5 text-xs font-sans text-amber-950"></div>
+                    </div>
+
                     <!-- Total Budget Slider & Action Button -->
                     <div class="pt-2 border-t border-espresso/10 flex flex-col md:flex-row md:items-center justify-between gap-6">
                         <div class="space-y-2 flex-1 max-w-md">
@@ -712,9 +745,9 @@
                                 <label id="plan-budget-label" for="plan-budget-slider">Presupuesto total de la velada (3 botellas)</label>
                                 <span id="plan-budget-value" class="text-base text-bordeaux font-medium tabular-nums">110 €</span>
                             </div>
-                            <input id="plan-budget-slider" type="range" min="45" max="500" step="5" value="110" class="w-full cursor-pointer">
+                            <input id="plan-budget-slider" type="range" min="20" max="500" step="5" value="110" class="w-full cursor-pointer">
                             <div class="flex justify-between text-[10px] font-mono text-walnut/70">
-                                <span>45 €</span>
+                                <span>20 €</span>
                                 <span>250 €</span>
                                 <span>500 €</span>
                             </div>

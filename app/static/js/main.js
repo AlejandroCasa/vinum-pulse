@@ -47,9 +47,13 @@ import {
     addPlannerCourse,
     bridgePairingToVeladas,
     generateMenuPlan,
+    populatePlannerForcedWineSelect,
     populatePlannerSelects,
+    populatePlannerWineFilters,
     printMenuCard,
     recalculatePrintOnePageScale,
+    resetPlannerWineFilters,
+    syncPlannerForcedCourseOptions,
     syncPrintLayoutOptions
 } from "./veladas.js";
 import {
@@ -147,6 +151,7 @@ function wireCrossModuleActions() {
     state.actions.bridgeWineToAtlas = bridgeWineToAtlas;
     state.actions.bridgePairingToVeladas = bridgePairingToVeladas;
     state.actions.generateMenuPlan = generateMenuPlan;
+    state.actions.populatePlannerWineFilters = populatePlannerWineFilters;
     state.actions.loadAtlasLayer = loadAtlasLayer;
     state.actions.populateCellarWineSelect = populateCellarWineSelect;
     state.actions.populateKnownWineriesDatalist = populateKnownWineriesDatalist;
@@ -372,6 +377,32 @@ export function setupEventListeners() {
     document.getElementById("btn-add-course")?.addEventListener("click", () => addPlannerCourse());
     document.getElementById("btn-generate-menu-plan")?.addEventListener("click", () => generateMenuPlan());
 
+    document.getElementById("plan-region-filter")?.addEventListener("change", (e) => {
+        state.plannerPreferredAppellation = e.target.value;
+        populatePlannerForcedWineSelect();
+        generateMenuPlan();
+    });
+    document.getElementById("plan-forced-wine-search")?.addEventListener("input", (e) => {
+        state.plannerForcedWineQuery = e.target.value;
+        populatePlannerForcedWineSelect();
+    });
+    document.getElementById("plan-forced-wine-select")?.addEventListener("change", (e) => {
+        state.plannerForcedWineId = e.target.value;
+        if (!state.plannerForcedWineId) {
+            state.plannerForcedWineCourseIdx = "";
+        }
+        syncPlannerForcedCourseOptions();
+        populatePlannerForcedWineSelect();
+        generateMenuPlan();
+    });
+    document.getElementById("plan-forced-wine-course")?.addEventListener("change", (e) => {
+        state.plannerForcedWineCourseIdx = e.target.value;
+        generateMenuPlan();
+    });
+    document.getElementById("btn-plan-reset-filters")?.addEventListener("click", () => {
+        resetPlannerWineFilters();
+    });
+
     document.getElementById("btn-add-trio-cellar")?.addEventListener("click", async () => {
         await addCurrentMenuTrioToCellar();
     });
@@ -483,6 +514,7 @@ export async function init() {
         fetchRecommendation();
 
         populatePlannerSelects();
+        populatePlannerWineFilters();
         generateMenuPlan();
 
         populateCellarWineSelect();

@@ -83,11 +83,11 @@ def test_list_dishes_endpoint() -> None:
 
 
 def test_list_regions_endpoint() -> None:
-    """Verify /api/v1/regions returns summaries across all 34 European appellations."""
+    """Verify /api/v1/regions returns summaries across all 35 European appellations."""
     response = client.get("/api/v1/regions")
     assert response.status_code == 200
     regions = response.json()
-    assert len(regions) == 34
+    assert len(regions) == 35
     sample = regions[0]
     assert "appellation" in sample
     assert "country" in sample
@@ -99,13 +99,13 @@ def test_list_regions_endpoint() -> None:
 def test_country_query_filters_across_catalog_endpoints() -> None:
     """Verify ?country= filters wines, regions, and atlas GeoJSON accurately."""
     expected_wines = {
-        "España": 90,
+        "España": 115,
         "Francia": 55,
         "Italia": 55,
         "Inglaterra": 25,
     }
     expected_regions = {
-        "España": 14,
+        "España": 15,
         "Francia": 8,
         "Italia": 8,
         "Inglaterra": 4,
@@ -183,22 +183,23 @@ def test_dashboard_ui_endpoint() -> None:
 
 
 def test_atlas_geojson_endpoint_wineries() -> None:
-    """Verify /api/v1/atlas/geojson returns valid GeoJSON for 225 references."""
+    """Verify /api/v1/atlas/geojson returns valid GeoJSON for 250 references."""
     response = client.get("/api/v1/atlas/geojson")
     assert response.status_code == 200
     data = response.json()
     assert data["type"] == "FeatureCollection"
     features = data["features"]
-    assert len(features) == 225
+    assert len(features) == 250
 
-    # Verify all 34 European appellations and 4 countries are represented
+    # Verify all 35 European appellations and 4 countries are represented
     appellations = {f["properties"]["appellation"] for f in features}
     countries = {f["properties"]["country"] for f in features}
-    assert len(appellations) == 34
+    assert len(appellations) == 35
     assert countries == {"España", "Francia", "Italia", "Inglaterra"}
     assert "D.O.Ca. Rioja" in appellations
     assert "D.O. Vinos de Madrid" in appellations
     assert "D.O. Tarragona / Reus" in appellations
+    assert "D.O. Ribera del Guadiana" in appellations
     assert "AOC Bordeaux" in appellations
     assert "DOCG Piemonte" in appellations
     assert "PDO Sussex" in appellations
@@ -235,7 +236,7 @@ def test_atlas_geojson_endpoint_layers() -> None:
     assert reg_res.status_code == 200
     reg_data = reg_res.json()
     assert reg_data["type"] == "FeatureCollection"
-    assert len(reg_data["features"]) == 34
+    assert len(reg_data["features"]) == 35
     for feat in reg_data["features"]:
         assert feat["properties"]["feature_type"] == "region"
         assert "country" in feat["properties"]
@@ -247,7 +248,7 @@ def test_atlas_geojson_endpoint_layers() -> None:
     all_res = client.get("/api/v1/atlas/geojson", params={"layer": "all"})
     assert all_res.status_code == 200
     all_data = all_res.json()
-    assert len(all_data["features"]) == 259
+    assert len(all_data["features"]) == 285
 
 
 def test_dashboard_ui_atlas_integration() -> None:
@@ -556,12 +557,12 @@ def test_dashboard_ui_dynamic_header_kpis() -> None:
     assert response.status_code == 200
     html = response.text
 
-    assert "225 Vinos" in html
-    assert "34 D.O." in html
-    assert "34 Regiones · 225 Bodegas" in html
+    assert "250 Vinos" in html
+    assert "35 D.O." in html
+    assert "35 Regiones · 250 Bodegas" in html
     assert "Europa (4 Países)" in html
     assert "Todos los países (4)" in html
-    assert "Todas las Denominaciones (34)" in html
+    assert "Todas las Denominaciones (35)" in html
     assert "36 Vinos" not in html
     assert "12 D.O." not in html
     assert "36 bodegas emblemáticas" not in html
@@ -657,13 +658,13 @@ def test_dashboard_ui_dynamic_header_kpis_reflect_catalog_changes(
     assert regions_n >= 1
     assert countries_n >= 1
 
-    monkeypatch.setattr(sommelier, "get_catalog_stats", lambda: (225, 35, 5))
+    monkeypatch.setattr(sommelier, "get_catalog_stats", lambda: (255, 36, 5))
     response = client.get("/")
     assert response.status_code == 200
     html = response.text
-    assert "225 Vinos" in html
-    assert "35 D.O." in html
-    assert "35 Regiones · 225 Bodegas" in html
+    assert "255 Vinos" in html
+    assert "36 D.O." in html
+    assert "36 Regiones · 255 Bodegas" in html
     assert "Europa (5 Países)" in html
 
 
@@ -943,3 +944,269 @@ def test_atlas_ui_wine_type_selector_controls() -> None:
         assert f'data-wine-type="{wine_type}"' in html
     assert "export async function filterAtlasByWineType(" in js
     assert 'params.set("wine_type", state.selectedAtlasWineType)' in js
+
+
+def test_spanish_value_catalog_carabal_and_guadiana_api() -> None:
+    """Verify Carabal Rasgo 2019, D.O. Ribera del Guadiana, and Spanish value tier."""
+    guadiana_res = client.get(
+        "/api/v1/wines", params={"appellation": "D.O. Ribera del Guadiana"}
+    )
+    assert guadiana_res.status_code == 200
+    guadiana_wines = guadiana_res.json()
+    assert len(guadiana_wines) == 5
+
+    carabal = next((w for w in guadiana_wines if w["id"] == "carabal-rasgo-2019"), None)
+    assert carabal is not None
+    assert carabal["name"] == "Carabal Rasgo"
+    assert carabal["vintage"] == 2019
+    assert carabal["appellation"] == "D.O. Ribera del Guadiana"
+    assert carabal["price_eur"] == 7.5
+    assert carabal["country"] == "España"
+
+    regions_res = client.get("/api/v1/regions", params={"country": "España"})
+    assert regions_res.status_code == 200
+    regions = regions_res.json()
+    guadiana_reg = next(
+        (r for r in regions if r["appellation"] == "D.O. Ribera del Guadiana"), None
+    )
+    assert guadiana_reg is not None
+    assert guadiana_reg["wine_count"] == 5
+
+    spain_res = client.get("/api/v1/wines", params={"country": "España"})
+    assert spain_res.status_code == 200
+    value_spain = [
+        w
+        for w in spain_res.json()
+        if w["wine_type"] != "Vermouth" and w["price_eur"] <= 18.50
+    ]
+    assert len(value_spain) >= 25
+
+
+def test_menu_planner_region_filter_api() -> None:
+    """Verify preferred_appellation region filter and capacity/unknown 404 guards."""
+    res_ok = client.post(
+        "/api/v1/pairings/menu-plan",
+        json={
+            "occasion": "Cena Romántica",
+            "starter_dish_id": "salmorejo-cordobes",
+            "main_dish_id": "chuleton-brasa",
+            "dessert_dish_id": "queso-manchego",
+            "total_budget_eur": 80.0,
+            "preferred_appellation": "D.O. Ribera del Guadiana",
+        },
+    )
+    assert res_ok.status_code == 200
+    plan = res_ok.json()
+    assert plan["applied_appellation"] == "D.O. Ribera del Guadiana"
+    assert len(plan["courses"]) == 3
+    wine_ids = {c["wine"]["id"] for c in plan["courses"]}
+    assert len(wine_ids) == 3
+    assert all(
+        c["wine"]["appellation"] == "D.O. Ribera del Guadiana" for c in plan["courses"]
+    )
+
+    # 6 ungrouped courses in a 5-wine region -> 404
+    res_too_many = client.post(
+        "/api/v1/pairings/menu-plan",
+        json={
+            "occasion": "Comida Familiar de Domingo",
+            "total_budget_eur": 200.0,
+            "preferred_appellation": "D.O. Ribera del Guadiana",
+            "courses": [
+                {"course_type": "Aperitivo", "dish_id": "gilda-antxoa-piparra"},
+                {"course_type": "Entrante", "dish_id": "salmorejo-cordobes"},
+                {"course_type": "Pescado / Marisco", "dish_id": "rodaballo-brasa"},
+                {"course_type": "Pasta / Arroz", "dish_id": "cacio-e-pepe-romano"},
+                {"course_type": "Principal", "dish_id": "chuleton-brasa"},
+                {"course_type": "Postre", "dish_id": "queso-manchego"},
+            ],
+        },
+    )
+    assert res_too_many.status_code == 404
+
+    # Unknown region -> 404
+    res_unknown = client.post(
+        "/api/v1/pairings/menu-plan",
+        json={
+            "occasion": "Cena Romántica",
+            "starter_dish_id": "salmorejo-cordobes",
+            "main_dish_id": "chuleton-brasa",
+            "dessert_dish_id": "queso-manchego",
+            "total_budget_eur": 100.0,
+            "preferred_appellation": "D.O. Región Inexistente",
+        },
+    )
+    assert res_unknown.status_code == 404
+
+
+def test_menu_planner_forced_wine_api() -> None:
+    """Verify forced_wine_id, course pinning, region combo, grouping, and errors."""
+    # 1. Auto-placement
+    res_auto = client.post(
+        "/api/v1/pairings/menu-plan",
+        json={
+            "occasion": "Barbacoa con Amigos",
+            "starter_dish_id": "salmorejo-cordobes",
+            "main_dish_id": "chuleton-brasa",
+            "dessert_dish_id": "queso-manchego",
+            "total_budget_eur": 90.0,
+            "forced_wine_id": "carabal-rasgo-2019",
+        },
+    )
+    assert res_auto.status_code == 200
+    plan_auto = res_auto.json()
+    assert plan_auto["forced_wine_id"] == "carabal-rasgo-2019"
+    assert plan_auto["total_price_eur"] <= plan_auto["total_budget_eur"]
+    assert any(c["wine"]["id"] == "carabal-rasgo-2019" for c in plan_auto["courses"])
+    forced_grp = next(
+        (
+            g
+            for g in plan_auto["bottle_groups"]
+            if g["wine"]["id"] == "carabal-rasgo-2019"
+        ),
+        None,
+    )
+    assert forced_grp is not None
+    assert "[Vino fijado por ti]" in forced_grp["sommelier_note"]
+
+    # 2. Explicit course placement + region filter for remaining bottles
+    res_combo = client.post(
+        "/api/v1/pairings/menu-plan",
+        json={
+            "occasion": "Cena Romántica",
+            "starter_dish_id": "salmorejo-cordobes",
+            "main_dish_id": "chuleton-brasa",
+            "dessert_dish_id": "queso-manchego",
+            "total_budget_eur": 120.0,
+            "preferred_appellation": "D.O.Ca. Rioja",
+            "forced_wine_id": "carabal-rasgo-2019",
+            "forced_wine_course_index": 1,
+        },
+    )
+    assert res_combo.status_code == 200
+    plan_combo = res_combo.json()
+    assert plan_combo["applied_appellation"] == "D.O.Ca. Rioja"
+    assert plan_combo["courses"][1]["wine"]["id"] == "carabal-rasgo-2019"
+    assert plan_combo["courses"][0]["wine"]["appellation"] == "D.O.Ca. Rioja"
+    assert plan_combo["courses"][2]["wine"]["appellation"] == "D.O.Ca. Rioja"
+
+    # 3. Forced wine inside shared bottle group [0, 1]
+    res_grouped = client.post(
+        "/api/v1/pairings/menu-plan",
+        json={
+            "occasion": "Tardeo & Tapas Gourmet",
+            "total_budget_eur": 110.0,
+            "courses": [
+                {"course_type": "Aperitivo", "dish_id": "gilda-antxoa-piparra"},
+                {"course_type": "Entrante", "dish_id": "salmorejo-cordobes"},
+                {"course_type": "Principal", "dish_id": "chuleton-brasa"},
+                {"course_type": "Postre", "dish_id": "queso-manchego"},
+            ],
+            "course_groups": [
+                {"group_label": "Inicio Compartido", "course_indices": [0, 1]},
+                {"group_label": "Principal", "course_indices": [2]},
+                {"group_label": "Postre", "course_indices": [3]},
+            ],
+            "forced_wine_id": "carabal-rasgo-2019",
+            "forced_wine_course_index": 1,
+        },
+    )
+    assert res_grouped.status_code == 200
+    plan_grouped = res_grouped.json()
+    assert plan_grouped["courses"][0]["wine"]["id"] == "carabal-rasgo-2019"
+    assert plan_grouped["courses"][1]["wine"]["id"] == "carabal-rasgo-2019"
+
+    # 4. Validation errors (422) & domain errors (404)
+    res_422_missing_id = client.post(
+        "/api/v1/pairings/menu-plan",
+        json={
+            "occasion": "Cena Romántica",
+            "starter_dish_id": "salmorejo-cordobes",
+            "main_dish_id": "chuleton-brasa",
+            "dessert_dish_id": "queso-manchego",
+            "total_budget_eur": 100.0,
+            "forced_wine_course_index": 1,
+        },
+    )
+    assert res_422_missing_id.status_code == 422
+
+    res_422_oob = client.post(
+        "/api/v1/pairings/menu-plan",
+        json={
+            "occasion": "Cena Romántica",
+            "starter_dish_id": "salmorejo-cordobes",
+            "main_dish_id": "chuleton-brasa",
+            "dessert_dish_id": "queso-manchego",
+            "total_budget_eur": 100.0,
+            "forced_wine_id": "carabal-rasgo-2019",
+            "forced_wine_course_index": 3,
+        },
+    )
+    assert res_422_oob.status_code == 422
+
+    res_404_unknown = client.post(
+        "/api/v1/pairings/menu-plan",
+        json={
+            "occasion": "Cena Romántica",
+            "starter_dish_id": "salmorejo-cordobes",
+            "main_dish_id": "chuleton-brasa",
+            "dessert_dish_id": "queso-manchego",
+            "total_budget_eur": 100.0,
+            "forced_wine_id": "vino-fantasma-inexistente",
+        },
+    )
+    assert res_404_unknown.status_code == 404
+
+    res_404_price = client.post(
+        "/api/v1/pairings/menu-plan",
+        json={
+            "occasion": "Cena Romántica",
+            "starter_dish_id": "salmorejo-cordobes",
+            "main_dish_id": "chuleton-brasa",
+            "dessert_dish_id": "queso-manchego",
+            "total_budget_eur": 100.0,
+            "forced_wine_id": "vega-sicilia-unico",
+        },
+    )
+    assert res_404_price.status_code == 404
+
+    res_404_remaining = client.post(
+        "/api/v1/pairings/menu-plan",
+        json={
+            "occasion": "Cena Romántica",
+            "starter_dish_id": "salmorejo-cordobes",
+            "main_dish_id": "chuleton-brasa",
+            "dessert_dish_id": "queso-manchego",
+            "total_budget_eur": 8.0,
+            "forced_wine_id": "carabal-rasgo-2019",
+        },
+    )
+    assert res_404_remaining.status_code == 404
+
+
+def test_dashboard_ui_veladas_region_and_forced_wine_controls() -> None:
+    """Verify Veladas UI renders region/forced-wine filters and veladas.js wiring."""
+    html_res = client.get("/")
+    assert html_res.status_code == 200
+    html = html_res.text
+    for dom_id in (
+        "plan-region-filter",
+        "plan-forced-wine-select",
+        "plan-forced-wine-search",
+        "plan-forced-wine-course",
+        "plan-error-banner",
+        "btn-plan-reset-filters",
+    ):
+        assert dom_id in html
+
+    js_res = client.get("/static/js/veladas.js")
+    assert js_res.status_code == 200
+    veladas_js = js_res.text
+    for symbol in (
+        "preferred_appellation",
+        "forced_wine_id",
+        "forced_wine_course_index",
+        "populatePlannerWineFilters",
+        "resetPlannerWineFilters",
+    ):
+        assert symbol in veladas_js

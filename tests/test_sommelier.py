@@ -25,14 +25,14 @@ def engine() -> SommelierEngine:
 
 
 def test_catalog_initialization(engine: SommelierEngine) -> None:
-    """Verify default catalog contains 225 European wines/vermouths and 50 dishes."""
+    """Verify default catalog contains 250 European wines/vermouths and 50 dishes."""
     wines = engine.get_wines()
     dishes = engine.get_dishes()
 
-    assert len(wines) == len(CURATED_WINES) == 225
+    assert len(wines) == len(CURATED_WINES) == 250
     assert len(dishes) == len(CURATED_DISHES) == 50
-    assert len({w.id for w in wines}) == 225
-    assert len({w.name for w in wines}) == 225
+    assert len({w.id for w in wines}) == 250
+    assert len({w.name for w in wines}) == 250
     assert len({d.id for d in dishes}) == 50
 
 
@@ -45,7 +45,7 @@ def test_european_catalog_country_distribution_and_bounds() -> None:
         "Inglaterra": (50.0, 52.0, -2.5, 2.0),
     }
     expected_counts = {
-        "España": 90,
+        "España": 115,
         "Francia": 55,
         "Italia": 55,
         "Inglaterra": 25,
@@ -336,21 +336,21 @@ def test_atlas_geojson_generation() -> None:
     # Wineries layer
     wineries_fc = engine.get_atlas_geojson(layer="wineries")
     assert wineries_fc.type == "FeatureCollection"
-    assert len(wineries_fc.features) == 225
+    assert len(wineries_fc.features) == 250
     all_appellations = {f.properties["appellation"] for f in wineries_fc.features}
-    assert len(all_appellations) == 34
+    assert len(all_appellations) == 35
 
     # Regions layer
     regions_fc = engine.get_atlas_geojson(layer="regions")
     assert regions_fc.type == "FeatureCollection"
-    assert len(regions_fc.features) == 34
+    assert len(regions_fc.features) == 35
     for feat in regions_fc.features:
         assert feat.properties["feature_type"] == "region"
         assert feat.properties["winery_count"] >= 1
 
     # All layer
     all_fc = engine.get_atlas_geojson(layer="all")
-    assert len(all_fc.features) == 259
+    assert len(all_fc.features) == 285
 
     # Country-filtered layer
     uk_fc = engine.get_atlas_geojson(layer="all", country="Inglaterra")
@@ -873,3 +873,234 @@ def test_enology_analyzer_and_cellar_analytics_units(
         "green",
     ]
     assert any(b.name == "Vermouth" for b in analytics.diversification_by_type)
+
+
+def test_spanish_value_catalog_carabal_and_guadiana(
+    engine: SommelierEngine,
+) -> None:
+    """Verify Carabal Rasgo 2019, D.O. Ribera del Guadiana, and Spanish value tier."""
+    carabal = engine.get_wine_by_id("carabal-rasgo-2019")
+    assert carabal is not None
+    assert carabal.name == "Carabal Rasgo"
+    assert carabal.vintage == 2019
+    assert carabal.appellation == "D.O. Ribera del Guadiana"
+    assert carabal.price_eur == 7.5
+    assert carabal.country == "España"
+
+    spain_regions = engine.get_regions(country="España")
+    guadiana = next(
+        (r for r in spain_regions if r.appellation == "D.O. Ribera del Guadiana"),
+        None,
+    )
+    assert guadiana is not None
+    assert guadiana.wine_count == 5
+
+    spain_wines = engine.get_wines(country="España", limit=500)
+    value_non_vermouth = [
+        w
+        for w in spain_wines
+        if w.wine_type != WineType.VERMOUTH and w.price_eur <= 18.50
+    ]
+    assert len(value_non_vermouth) >= 25
+
+
+def test_plan_evening_menu_region_filter(engine: SommelierEngine) -> None:
+    """Verify preferred_appellation restricts bottles and enforces capacity/existence."""
+    from app.schemas import CourseInput
+
+    req_ok = EveningMenuRequest(
+        occasion="Cena Romántica",
+        starter_dish_id="salmorejo-cordobes",
+        main_dish_id="chuleton-brasa",
+        dessert_dish_id="queso-manchego",
+        total_budget_eur=80.0,
+        preferred_appellation="D.O. Ribera del Guadiana",
+    )
+    plan = engine.plan_evening_menu(req_ok)
+    assert plan.applied_appellation == "D.O. Ribera del Guadiana"
+    assert len(plan.courses) == 3
+    assert len({c.wine.id for c in plan.courses}) == 3
+    assert all(c.wine.appellation == "D.O. Ribera del Guadiana" for c in plan.courses)
+
+    # 6 ungrouped courses in a 5-wine region must raise ValueError
+    req_six = EveningMenuRequest(
+        occasion="Comida Familiar de Domingo",
+        total_budget_eur=200.0,
+        preferred_appellation="D.O. Ribera del Guadiana",
+        courses=[
+            CourseInput(course_type="Aperitivo", dish_id="gilda-antxoa-piparra"),
+            CourseInput(course_type="Entrante", dish_id="salmorejo-cordobes"),
+            CourseInput(course_type="Pescado / Marisco", dish_id="rodaballo-brasa"),
+            CourseInput(course_type="Pasta / Arroz", dish_id="cacio-e-pepe-romano"),
+            CourseInput(course_type="Principal", dish_id="chuleton-brasa"),
+            CourseInput(course_type="Postre", dish_id="queso-manchego"),
+        ],
+    )
+    with pytest.raises(ValueError, match="Not enough wines"):
+        engine.plan_evening_menu(req_six)
+
+    # Unknown region raises ValueError
+    req_unknown = EveningMenuRequest(
+        occasion="Cena Romántica",
+        starter_dish_id="salmorejo-cordobes",
+        main_dish_id="chuleton-brasa",
+        dessert_dish_id="queso-manchego",
+        total_budget_eur=100.0,
+        preferred_appellation="D.O. Región Inexistente",
+    )
+    with pytest.raises(ValueError, match="No wines found for region"):
+        engine.plan_evening_menu(req_unknown)
+
+
+def test_plan_evening_menu_forced_wine_and_validation(
+    engine: SommelierEngine,
+) -> None:
+    """Verify forced_wine_id auto/pinned placement, grouping, tight budget, and errors."""
+    from pydantic import ValidationError
+
+    from app.schemas import CourseGroupInput, CourseInput
+
+    # 1. Auto-placement
+    req_auto = EveningMenuRequest(
+        occasion="Barbacoa con Amigos",
+        starter_dish_id="salmorejo-cordobes",
+        main_dish_id="chuleton-brasa",
+        dessert_dish_id="queso-manchego",
+        total_budget_eur=90.0,
+        forced_wine_id="carabal-rasgo-2019",
+    )
+    plan_auto = engine.plan_evening_menu(req_auto)
+    assert plan_auto.forced_wine_id == "carabal-rasgo-2019"
+    assert plan_auto.total_price_eur <= plan_auto.total_budget_eur
+    assert any(c.wine.id == "carabal-rasgo-2019" for c in plan_auto.courses)
+    forced_grp = next(
+        (g for g in plan_auto.bottle_groups if g.wine.id == "carabal-rasgo-2019"),
+        None,
+    )
+    assert forced_grp is not None
+    assert "[Vino fijado por ti]" in forced_grp.sommelier_note
+
+    # 2. Explicit course placement
+    req_pinned = EveningMenuRequest(
+        occasion="Cena Romántica",
+        starter_dish_id="salmorejo-cordobes",
+        main_dish_id="chuleton-brasa",
+        dessert_dish_id="queso-manchego",
+        total_budget_eur=100.0,
+        forced_wine_id="carabal-rasgo-2019",
+        forced_wine_course_index=1,
+    )
+    plan_pinned = engine.plan_evening_menu(req_pinned)
+    assert plan_pinned.courses[1].wine.id == "carabal-rasgo-2019"
+
+    # 3. Combined preferred_appellation + forced_wine_id + forced_wine_course_index=1
+    req_combo = EveningMenuRequest(
+        occasion="Cena Romántica",
+        starter_dish_id="salmorejo-cordobes",
+        main_dish_id="chuleton-brasa",
+        dessert_dish_id="queso-manchego",
+        total_budget_eur=120.0,
+        preferred_appellation="D.O.Ca. Rioja",
+        forced_wine_id="carabal-rasgo-2019",
+        forced_wine_course_index=1,
+    )
+    plan_combo = engine.plan_evening_menu(req_combo)
+    assert plan_combo.applied_appellation == "D.O.Ca. Rioja"
+    assert plan_combo.courses[1].wine.id == "carabal-rasgo-2019"
+    assert plan_combo.courses[0].wine.appellation == "D.O.Ca. Rioja"
+    assert plan_combo.courses[2].wine.appellation == "D.O.Ca. Rioja"
+
+    # 4. Forced wine in shared bottle group [0, 1]
+    req_grouped = EveningMenuRequest(
+        occasion="Tardeo & Tapas Gourmet",
+        total_budget_eur=110.0,
+        courses=[
+            CourseInput(course_type="Aperitivo", dish_id="gilda-antxoa-piparra"),
+            CourseInput(course_type="Entrante", dish_id="salmorejo-cordobes"),
+            CourseInput(course_type="Principal", dish_id="chuleton-brasa"),
+            CourseInput(course_type="Postre", dish_id="queso-manchego"),
+        ],
+        course_groups=[
+            CourseGroupInput(group_label="Inicio Compartido", course_indices=[0, 1]),
+            CourseGroupInput(group_label="Principal", course_indices=[2]),
+            CourseGroupInput(group_label="Postre", course_indices=[3]),
+        ],
+        forced_wine_id="carabal-rasgo-2019",
+        forced_wine_course_index=1,
+    )
+    plan_grouped = engine.plan_evening_menu(req_grouped)
+    assert plan_grouped.courses[0].wine.id == "carabal-rasgo-2019"
+    assert plan_grouped.courses[1].wine.id == "carabal-rasgo-2019"
+
+    # 5. Tight-budget path with forced wine
+    carabal = engine.get_wine_by_id("carabal-rasgo-2019")
+    assert carabal is not None
+    others = [w for w in engine.get_wines(limit=500) if w.id != carabal.id]
+    cheapest_two = sorted(others, key=lambda w: w.price_eur)[:2]
+    tight_budget = round(
+        carabal.price_eur + sum(w.price_eur for w in cheapest_two) + 0.01, 2
+    )
+    req_tight = EveningMenuRequest(
+        occasion="Tardeo & Tapas Gourmet",
+        starter_dish_id="salmorejo-cordobes",
+        main_dish_id="chuleton-brasa",
+        dessert_dish_id="queso-manchego",
+        total_budget_eur=tight_budget,
+        forced_wine_id="carabal-rasgo-2019",
+    )
+    plan_tight = engine.plan_evening_menu(req_tight)
+    assert any(c.wine.id == "carabal-rasgo-2019" for c in plan_tight.courses)
+    assert plan_tight.total_price_eur <= tight_budget + 1e-6
+
+    # 6. Validation & domain error cases
+    with pytest.raises(ValidationError):
+        EveningMenuRequest(
+            starter_dish_id="salmorejo-cordobes",
+            main_dish_id="chuleton-brasa",
+            dessert_dish_id="queso-manchego",
+            total_budget_eur=100.0,
+            forced_wine_course_index=1,
+        )
+
+    with pytest.raises(ValidationError):
+        EveningMenuRequest(
+            starter_dish_id="salmorejo-cordobes",
+            main_dish_id="chuleton-brasa",
+            dessert_dish_id="queso-manchego",
+            total_budget_eur=100.0,
+            forced_wine_id="carabal-rasgo-2019",
+            forced_wine_course_index=3,
+        )
+
+    with pytest.raises(ValueError, match="not found in catalog"):
+        engine.plan_evening_menu(
+            EveningMenuRequest(
+                starter_dish_id="salmorejo-cordobes",
+                main_dish_id="chuleton-brasa",
+                dessert_dish_id="queso-manchego",
+                total_budget_eur=100.0,
+                forced_wine_id="vino-inexistente-999",
+            )
+        )
+
+    with pytest.raises(ValueError, match="insufficient to include forced wine"):
+        engine.plan_evening_menu(
+            EveningMenuRequest(
+                starter_dish_id="salmorejo-cordobes",
+                main_dish_id="chuleton-brasa",
+                dessert_dish_id="queso-manchego",
+                total_budget_eur=100.0,
+                forced_wine_id="vega-sicilia-unico",
+            )
+        )
+
+    with pytest.raises(ValueError, match="insufficient for a 3-bottle evening menu"):
+        engine.plan_evening_menu(
+            EveningMenuRequest(
+                starter_dish_id="salmorejo-cordobes",
+                main_dish_id="chuleton-brasa",
+                dessert_dish_id="queso-manchego",
+                total_budget_eur=round(carabal.price_eur + 0.5, 2),
+                forced_wine_id="carabal-rasgo-2019",
+            )
+        )

@@ -83,6 +83,10 @@ export const state = {
 
     expandedCategory: null,
     selectedOccasion: "Cena Romántica",
+    plannerPreferredAppellation: "",
+    plannerForcedWineId: "",
+    plannerForcedWineCourseIdx: "",
+    plannerForcedWineQuery: "",
     catalogSearchQuery: "",
     catalogCountryFilter: "",
     catalogDoFilter: "",
@@ -110,6 +114,7 @@ export const state = {
         bridgeWineToAtlas: () => {},
         bridgePairingToVeladas: () => {},
         generateMenuPlan: async () => {},
+        populatePlannerWineFilters: () => {},
         loadAtlasLayer: async () => {},
         populateCellarWineSelect: () => {},
         populateKnownWineriesDatalist: () => {},

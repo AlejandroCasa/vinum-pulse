@@ -3,7 +3,7 @@
 from typing import Any
 
 DO_METADATA: dict[str, dict[str, Any]] = {
-    # --- ESPAÑA (12 D.O.s) ---
+    # --- ESPAÑA (15 D.O.s) ---
     "D.O.Ca. Rioja": {
         "appellation": "D.O.Ca. Rioja",
         "country": "España",
@@ -171,6 +171,18 @@ DO_METADATA: dict[str, dict[str, Any]] = {
         "signature_grape": "Macabeo, Garnacha Blanca, Xarel·lo (cuna del Vermut de Reus)",
         "center": [1.1069, 41.1561],
         "description": "Cuna histórica del vermut español en Reus desde finales del siglo XIX, con botánicos alpinos y mediterráneos.",
+    },
+    "D.O. Ribera del Guadiana": {
+        "appellation": "D.O. Ribera del Guadiana",
+        "country": "España",
+        "classification": "D.O.",
+        "autonomous_community": "Extremadura",
+        "climate": "Mediterráneo continental soleado con noches frescas de sierra",
+        "soil": "Pizarroso, granítico y arcilloso-calcáreo de Tierra de Barros y Las Villuercas",
+        "altitude_range_m": "320 - 650 m",
+        "signature_grape": "Syrah, Tempranillo, Garnacha, Cayetana Blanca, Pardina",
+        "center": [-6.0500, 38.9500],
+        "description": "Terruño extremeño entre Las Villuercas y Tierra de Barros: tintos francos de gran relación calidad-precio y blancos autóctonos.",
     },
     # --- FRANCIA (8 AOCs) ---
     "AOC Bordeaux": {

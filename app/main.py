@@ -46,7 +46,7 @@ from app.ui import render_dashboard_html
 app = FastAPI(
     title="Vinum Pulse",
     description=(
-        "European Real-Time Sommelier Radar, Dynamic Geo-Atlas (225 Wines & Vermouths, "
+        "European Real-Time Sommelier Radar, Dynamic Geo-Atlas (250 Wines & Vermouths, "
         "4 Countries), Gastronomic Pairing Engine, Flexible Evening Menu Planner, "
         "and Cellar Analytics Platform."
     ),
@@ -193,8 +193,8 @@ def get_atlas_geojson(
     layer: str = Query(
         default="wineries",
         description=(
-            "Feature layer: 'wineries' (200 curated wineries across 32 appellations), "
-            "'regions' (32 European region centroids), or 'all' (both)."
+            "Feature layer: 'wineries' (250 curated wineries across 35 appellations), "
+            "'regions' (35 European region centroids), or 'all' (both)."
         ),
     ),
     country: str | None = Query(
