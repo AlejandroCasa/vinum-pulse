@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from pytest import MonkeyPatch
 from sqlalchemy import text
 
 from app.catalog import CURATED_DISHES, CURATED_WINES
-from app.database import create_db_engine
+from app.database import Settings, create_db_engine
 from app.gastronomy_bridge import (
     CANONICAL_DISH_CATEGORIES,
     CulinaryRecipeRecord,
@@ -372,3 +375,32 @@ def test_sqlite_end_to_end_recipe_sync_and_preserves_direct_dishes() -> None:
     fetched_new = engine.get_dish_by_id("magret-pato-higos")
     assert fetched_new is not None
     assert fetched_new.name == "Magret de pato con reducción de higos"
+
+
+def test_settings_loads_dotenv_and_normalizes_blank_pg_url(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """Settings reads .env automatically and normalizes empty strings to None."""
+    monkeypatch.delenv("VINUM_GASTRONOMY_PG_URL", raising=False)
+    monkeypatch.delenv("VINUM_MISE_EN_PLACE_BASE_URL", raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "VINUM_GASTRONOMY_PG_URL=postgresql+psycopg://user:pass@127.0.0.1:5432/gastronomy\n"
+        "VINUM_MISE_EN_PLACE_BASE_URL=http://127.0.0.1:8001\n",
+        encoding="utf-8",
+    )
+    loaded = Settings(_env_file=env_file)  # type: ignore[call-arg]
+    assert (
+        loaded.gastronomy_pg_url
+        == "postgresql+psycopg://user:pass@127.0.0.1:5432/gastronomy"
+    )
+    assert loaded.mise_en_place_base_url == "http://127.0.0.1:8001"
+
+    blank = Settings(_env_file=None, gastronomy_pg_url="   ", db_path="")  # type: ignore[call-arg]
+    assert blank.gastronomy_pg_url is None
+    assert blank.db_path is None
+
+    main_js = (
+        Path(__file__).resolve().parent.parent / "app" / "static" / "js" / "main.js"
+    ).read_text(encoding="utf-8")
+    assert 'fetch("/api/v1/dishes?limit=500")' in main_js

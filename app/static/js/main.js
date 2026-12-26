@@ -464,7 +464,7 @@ export async function init() {
 
     try {
         const [resDishes, resWines, resRegions] = await Promise.all([
-            fetch("/api/v1/dishes"),
+            fetch("/api/v1/dishes?limit=500"),
             fetch("/api/v1/wines?limit=500"),
             fetch("/api/v1/regions")
         ]);

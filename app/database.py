@@ -3,6 +3,7 @@
 from collections.abc import Generator
 from typing import Any
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -10,9 +11,14 @@ from sqlalchemy.pool import StaticPool
 
 
 class Settings(BaseSettings):
-    """Application settings loaded from environment variables."""
+    """Application settings loaded from environment variables and optional .env."""
 
-    model_config = SettingsConfigDict(env_prefix="VINUM_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="VINUM_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     database_url: str = "sqlite:///./vinum_pulse.db"
     db_path: str | None = None
@@ -22,6 +28,14 @@ class Settings(BaseSettings):
     rate_limit_capacity: int = 60
     rate_limit_refill_per_sec: float = 1.0
     max_body_bytes: int = 32768
+
+    @field_validator("gastronomy_pg_url", "db_path", mode="before")
+    @classmethod
+    def _empty_string_to_none(cls, value: Any) -> Any:
+        """Treat blank env strings as unset for optional backends."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @property
     def effective_database_url(self) -> str:

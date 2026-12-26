@@ -163,7 +163,7 @@ def list_dishes(
         default=None, description="Search by dish name or description"
     ),
     limit: int = Query(
-        default=100, ge=1, le=500, description="Maximum number of items to return"
+        default=500, ge=1, le=1000, description="Maximum number of items to return"
     ),
     offset: int = Query(
         default=0, ge=0, description="Number of items to skip for pagination"
