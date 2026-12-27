@@ -21,12 +21,13 @@ This file tracks prioritized engineering improvements, features, and completed m
 
 ---
 
-## 🖥️ Planned Sprint 2026-W50 — Local Laptop Server (Homelab) & Final `v1.0.0` Closure
-- [ ] **[homelab/laptop-os-hardening-guide]** Step-by-step Linux Server Setup Guide (`docs/HOMELAB-LAPTOP-DEPLOY.md`): Ubuntu Server/Debian minimal, lid-close ignore, static LAN IP / `vinum.local`, hardened SSH, `ufw`, `unattended-upgrades`, and Docker Engine (Impact: 5/5 | Effort: S)
-- [ ] **[homelab/docker-compose-prod-and-persistence]** Local Production Stack (`deploy/homelab/docker-compose.yml` + `Caddy`): Non-root container with persistent SQLite volume (`/data/vinum_pulse.db`), `restart: unless-stopped`, memory limits, and local HTTPS via Caddy (Impact: 5/5 | Effort: M)
-- [ ] **[homelab/automated-sqlite-backups-and-ops]** Online SQLite Daily Backups & 1-Command Update Script (`deploy/homelab/update.sh`, 14-day retention) (Impact: 5/5 | Effort: S)
-- [ ] **[homelab/tailscale-remote-access]** Zero-Trust Remote Access via Tailscale (optional, 0 open router ports) & lightweight health monitoring (Impact: 4/5 | Effort: S)
-- [ ] **[release/v1.0.0-final-closure]** End-to-End Hardware Smoke Test, `v1.0.0` Tag & Formal Closure ADR (`ADR-0034`) (Impact: 5/5 | Effort: S)
+## 🖥️ Planned Sprint 2026-W53 — Ollama Vision Label Scanner, Uncork Feedback & Final `v1.0.0` Closure
+
+> **Release Closure Rule**: Execute this final `W53` sprint (Ollama Vision label scanner + Uncork/feedback + Triad bridge + Homelab triad verification alongside `Mise-en-Place-MD` & `Larder-Ledger`), then run `release-and-merge-train` (merge to `main`, tag `v1.0.0`, prune `feat/*`) and transition `Vinum-Pulse` to `ciclo_sprint: cerrado`.
+
+- [ ] **[ai/ollama-vision-label-scanner-and-hitl]** Implement hardened wine-label photo upload (magic bytes, EXIF strip, WebP) + injectable local Vision provider (Ollama `qwen2.5vl:7b`/`llama3.2-vision` with deterministic stub for offline CI tests) extracting structured Pydantic v2 bottle metadata (`name`, `winery`, `vintage`, `appellation`, `country`, `grape`, `wine_type`, `confidence`) into a Human-in-the-Loop pre-filled `#bodega` / `+ Añadir Vino` modal that automatically matches existing catalog wines or creates a new catalog entry via `EnologyAnalyzer` + adds bottles to `cellar_items` in 1 confirmation click (Impact: 5/5 | Effort: M)
+- [ ] **[cellar/uncork-consume-feedback-and-triad-bridge]** Add 1-click "Descorchar 1 botella" (`POST /api/v1/cellar/{id}/consume`) decrementing cellar stock with optional quick `1–5 ★` rating/tasting note that softly biases future 5D sensory recommendations in `#carte`/`#veladas`, plus a "Planificar cena para esta botella" bridge on drinking-window alerts linking into `Mise-en-Place-MD` and `Larder-Ledger` (Impact: 5/5 | Effort: M)
+- [ ] **[homelab/triad-smoke-and-v1-final-closure]** Verify `make check` across `feat/veladas-region-forced-wine-and-value-spain` + `W53`, verify `vinum-pulse` inside the unified Homelab Triad Compose stack (`Mise-en-Place-MD/deploy/homelab/` with PG16 + Caddy + `Larder-Ledger` cellar contract), author concise laptop hardening + Tailscale notes (`docs/HOMELAB-LAPTOP-DEPLOY.md`), and prepare for «Corte a `main`» + tag `v1.0.0` closure (Impact: 5/5 | Effort: S)
 
 ---
 
