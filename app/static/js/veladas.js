@@ -380,6 +380,50 @@ export function bridgePairingToVeladas() {
     showToast(`Velada adaptada con "${dish.name}" (${smartTotalBudget} € total)`);
 }
 
+export function bridgeBottleToVeladas(wineId, dishId = null) {
+    if (!wineId) return;
+    const wine = state.allWines.find(w => w.id === wineId);
+    state.plannerForcedWineId = wineId;
+    state.plannerForcedWineCourseIdx = "";
+    state.plannerForcedWineQuery = "";
+    state.plannerPreferredAppellation = "";
+    const searchEl = document.getElementById("plan-forced-wine-search");
+    if (searchEl) searchEl.value = "";
+
+    if (dishId && state.allDishes.some(d => d.id === dishId)) {
+        const dish = state.allDishes.find(d => d.id === dishId);
+        const inferredType = inferCourseTypeForCategory(getCategoryForDish(dish));
+        const targetIdx = (inferredType === "Aperitivo" || inferredType === "Entrante")
+            ? 0
+            : ((inferredType === "Quesos" || inferredType === "Postre") ? plannerCourses.length - 1 : 1);
+        if (plannerCourses[targetIdx]) {
+            plannerCourses[targetIdx] = {
+                course_type: inferredType,
+                dish_id: dishId,
+                shareWithPrev: plannerCourses[targetIdx].shareWithPrev || false
+            };
+        }
+    }
+
+    const planSlider = document.getElementById("plan-budget-slider");
+    const planVal = document.getElementById("plan-budget-value");
+    if (planSlider && planVal && wine) {
+        const bottleCount = getPlannerBottleGroups().length;
+        const needed = Math.ceil((wine.price_eur + (bottleCount - 1) * 18) / 5) * 5;
+        if (parseFloat(planSlider.value) < needed) {
+            const bumped = Math.min(500, needed);
+            planSlider.value = bumped;
+            planVal.textContent = `${bumped} €`;
+        }
+    }
+
+    renderPlannerCourses();
+    populatePlannerWineFilters();
+    state.actions.switchTab("veladas", true);
+    generateMenuPlan();
+    showToast(`Velada diseñada alrededor de "${wine ? wine.name : wineId}"`);
+}
+
 export function populatePlannerSelects() {
     if (state.allDishes.length === 0) return;
     plannerCourses = plannerCourses.map((c, idx) => ({

@@ -6,6 +6,7 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlencode, urlparse
 
 from sqlalchemy import Engine, create_engine, text
 
@@ -557,6 +558,41 @@ def build_recipe_url(base_url: str, recipe_slug: str | None) -> str | None:
     if not recipe_slug:
         return None
     return f"{base_url.rstrip('/')}/recipes/{recipe_slug}"
+
+
+def sanitize_http_base_url(base_url: str) -> str:
+    """Allow only clean http/https base URLs for Triad contextual bridge links."""
+    cleaned = base_url.strip().rstrip("/")
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return ""
+    return cleaned
+
+
+def build_triad_dinner_links(
+    mise_en_place_base_url: str,
+    larder_ledger_base_url: str,
+    wine_id: str,
+    wine_type: str | None = None,
+    user_id: str = "sommelier",
+) -> dict[str, str]:
+    """Build contextual deep-link URLs to Mise en Place MD and Larder-Ledger."""
+    links: dict[str, str] = {}
+    safe_mise = sanitize_http_base_url(mise_en_place_base_url)
+    if safe_mise:
+        params: dict[str, str] = {"bottle": wine_id}
+        if wine_type:
+            params["wine_type"] = wine_type
+        links["mise_en_place_url"] = f"{safe_mise}/?{urlencode(params)}"
+    safe_larder = sanitize_http_base_url(larder_ledger_base_url)
+    if safe_larder:
+        larder_params = urlencode({"wine": wine_id, "intent": "dinner"})
+        api_params = urlencode({"user_id": user_id})
+        links["larder_ledger_url"] = f"{safe_larder}/?{larder_params}"
+        links["larder_zero_waste_api_url"] = (
+            f"{safe_larder}/api/v1/triad/zero-waste-match?{api_params}"
+        )
+    return links
 
 
 def _dish_to_upsert_params(dish: Dish) -> dict[str, object]:

@@ -12,10 +12,12 @@ from app.schemas import (
     EveningCoursePairing,
     EveningMenuPlan,
     EveningMenuRequest,
+    SensoryBiasVector,
     SensoryRadar,
     WineProfile,
     WineType,
 )
+from app.sensory_feedback import apply_sensory_bias, is_nonzero_bias
 
 if TYPE_CHECKING:
     from app.sommelier import SommelierEngine
@@ -408,6 +410,7 @@ def _greedy_forced_fallback(
     budget: float,
     forced_wine: WineProfile,
     pinned_idx: int,
+    sensory_bias: SensoryBiasVector | None = None,
 ) -> list[tuple[WineProfile, float]]:
     """Deterministic budget-safe fallback honoring a forced wine at pinned_idx."""
     free_groups = [(idx, grp) for idx, grp in enumerate(groups) if idx != pinned_idx]
@@ -416,6 +419,7 @@ def _greedy_forced_fallback(
         [grp for _, grp in free_groups],
         engine,
         budget - forced_wine.price_eur,
+        sensory_bias=sensory_bias,
     )
     forced_score = engine.compute_compatibility_score(
         groups[pinned_idx].blended_sensory, forced_wine.sensory
@@ -435,6 +439,7 @@ def _run_pinned_beam(
     budget: float,
     forced_wine: WineProfile,
     pinned_idx: int,
+    sensory_bias: SensoryBiasVector | None = None,
 ) -> tuple[float, list[tuple[WineProfile, float]]]:
     """Run beam search with forced_wine fixed at pinned_idx."""
     m = len(groups)
@@ -454,8 +459,9 @@ def _run_pinned_beam(
             )
             candidates = [(forced_score, forced_wine)]
         else:
+            biased_target = apply_sensory_bias(grp.blended_sensory, sensory_bias)
             candidates = get_target_candidates(
-                other_pool, grp.blended_sensory, engine, max_free_single
+                other_pool, biased_target, engine, max_free_single
             )
         beam = _expand_beam_step(
             beam=beam,
@@ -466,7 +472,13 @@ def _run_pinned_beam(
         )
         if not beam:
             fallback = _greedy_forced_fallback(
-                other_pool, groups, engine, budget, forced_wine, pinned_idx
+                other_pool,
+                groups,
+                engine,
+                budget,
+                forced_wine,
+                pinned_idx,
+                sensory_bias=sensory_bias,
             )
             return sum(sc for _, sc in fallback), fallback
     return beam[0][0], beam[0][3]
@@ -480,6 +492,7 @@ def _select_with_forced_wine(
     forced_wine: WineProfile,
     forced_course_index: int | None,
     region_label: str | None,
+    sensory_bias: SensoryBiasVector | None = None,
 ) -> list[tuple[WineProfile, float]]:
     """Select M distinct wines guaranteeing forced_wine appears in the optimal slot."""
     other_pool = [w for w in pool if w.id != forced_wine.id]
@@ -500,6 +513,7 @@ def _select_with_forced_wine(
             budget=budget,
             forced_wine=forced_wine,
             pinned_idx=slot_idx,
+            sensory_bias=sensory_bias,
         )
         if total_score > best_score:
             best_score = total_score
@@ -580,6 +594,7 @@ def _greedy_budget_fallback(
     groups: list[_ResolvedGroup],
     engine: SommelierEngine,
     budget: float,
+    sensory_bias: SensoryBiasVector | None = None,
 ) -> list[tuple[WineProfile, float]]:
     """Select cheapest-compatible distinct wines when beam search hits tight budgets."""
     sorted_cheapest = sorted(all_wines, key=lambda w: w.price_eur)
@@ -597,11 +612,10 @@ def _greedy_budget_fallback(
                 f"Total budget of {budget:.2f} EUR is insufficient for a "
                 f"{len(groups)}-bottle evening menu plan."
             )
+        biased_target = apply_sensory_bias(grp.blended_sensory, sensory_bias)
         best_wine = max(
             valid,
-            key=lambda w: engine.compute_compatibility_score(
-                grp.blended_sensory, w.sensory
-            ),
+            key=lambda w: engine.compute_compatibility_score(biased_target, w.sensory),
         )
         score = engine.compute_compatibility_score(
             grp.blended_sensory, best_wine.sensory
@@ -620,6 +634,7 @@ def select_group_wines(
     region_label: str | None = None,
     forced_wine: WineProfile | None = None,
     forced_course_index: int | None = None,
+    sensory_bias: SensoryBiasVector | None = None,
 ) -> list[tuple[WineProfile, float]]:
     """Select M distinct wines (one per bottle group) maximizing pairing & flow."""
     all_wines = (
@@ -634,6 +649,7 @@ def select_group_wines(
             forced_wine=forced_wine,
             forced_course_index=forced_course_index,
             region_label=region_label,
+            sensory_bias=sensory_bias,
         )
 
     m = len(groups)
@@ -646,9 +662,8 @@ def select_group_wines(
 
     beam: list[_BeamState] = [(0.0, 0.0, frozenset(), [])]
     for idx, grp in enumerate(groups):
-        candidates = get_target_candidates(
-            all_wines, grp.blended_sensory, engine, max_single
-        )
+        biased_target = apply_sensory_bias(grp.blended_sensory, sensory_bias)
+        candidates = get_target_candidates(all_wines, biased_target, engine, max_single)
         beam = _expand_beam_step(
             beam=beam,
             candidates=candidates,
@@ -657,7 +672,9 @@ def select_group_wines(
             is_closing=grp.is_closing,
         )
         if not beam:
-            return _greedy_budget_fallback(all_wines, groups, engine, budget)
+            return _greedy_budget_fallback(
+                all_wines, groups, engine, budget, sensory_bias=sensory_bias
+            )
 
     return beam[0][3]
 
@@ -827,6 +844,7 @@ def build_evening_menu_plan(
         engine, request.preferred_appellation
     )
     forced_wine = _resolve_forced_wine(engine, request.forced_wine_id)
+    sensory_bias = engine.get_sensory_bias(user_id=request.user_id)
     selected = select_group_wines(
         engine=engine,
         groups=groups,
@@ -835,6 +853,7 @@ def build_evening_menu_plan(
         region_label=applied_appellation,
         forced_wine=forced_wine,
         forced_course_index=request.forced_wine_course_index,
+        sensory_bias=sensory_bias,
     )
     total_courses = len(course_dishes)
 
@@ -878,4 +897,5 @@ def build_evening_menu_plan(
         printable_card_title=f"Menú Maridaje Sommelier · {request.occasion}",
         applied_appellation=applied_appellation,
         forced_wine_id=forced_wine.id if forced_wine else None,
+        sensory_bias_applied=is_nonzero_bias(sensory_bias),
     )

@@ -1,7 +1,7 @@
 """Database configuration, SQLAlchemy engine, and session management."""
 
 from collections.abc import Generator
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -24,10 +24,17 @@ class Settings(BaseSettings):
     db_path: str | None = None
     gastronomy_pg_url: str | None = None
     mise_en_place_base_url: str = "http://127.0.0.1:8001"
+    larder_ledger_base_url: str = "http://127.0.0.1:8002"
     rate_limit_enabled: bool = True
     rate_limit_capacity: int = 60
     rate_limit_refill_per_sec: float = 1.0
     max_body_bytes: int = 32768
+    max_label_upload_bytes: int = 5 * 1024 * 1024
+    vision_provider: Literal["ollama", "stub"] = "ollama"
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_vision_model: str = "qwen2.5vl:7b"
+    ollama_timeout_seconds: float = 30.0
+    ollama_allowed_hosts: str = ""
 
     @field_validator("gastronomy_pg_url", "db_path", mode="before")
     @classmethod

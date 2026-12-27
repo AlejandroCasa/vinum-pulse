@@ -204,3 +204,26 @@ class CellarItemModel(Base):
             tasting_notes=self.tasting_notes or "",
             wine=wine_profile,
         )
+
+
+class SensoryFeedbackModel(Base):
+    """Persistent uncork/consumption event preserving rating and 5D snapshot."""
+
+    __tablename__ = "cellar_consumption_events"
+    __table_args__ = (Index("ix_consumption_user_wine", "user_id", "wine_id"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(128), default="sommelier", index=True)
+    wine_id: Mapped[str] = mapped_column(String(128), index=True)
+    cellar_item_id: Mapped[str] = mapped_column(String(128))
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
+    personal_rating: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, default=None
+    )
+    tasting_notes: Mapped[str] = mapped_column(Text, default="")
+    body: Mapped[float] = mapped_column(Float)
+    acidity: Mapped[float] = mapped_column(Float)
+    tannins: Mapped[float] = mapped_column(Float)
+    fruit: Mapped[float] = mapped_column(Float)
+    oak: Mapped[float] = mapped_column(Float)
+    consumed_at: Mapped[str] = mapped_column(String(64))

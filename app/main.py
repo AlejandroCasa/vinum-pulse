@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Query, status
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -15,9 +15,19 @@ from app.cellar_export import (
 )
 from app.database import SessionLocal, engine, settings
 from app.gastronomy_bridge import GastronomyPostgresBridge
+from app.label_scanner import (
+    LabelScannerError,
+    LabelScannerUnavailableError,
+    VisionLabelProvider,
+    build_label_scan_response,
+    build_vision_provider,
+    validate_and_sanitize_label_upload,
+)
 from app.metrics import metrics_registry
 from app.schemas import (
     CellarAnalyticsResponse,
+    CellarConsumeRequest,
+    CellarConsumeResponse,
     CellarCreateRequest,
     CellarImportRequest,
     CellarImportResponse,
@@ -28,6 +38,7 @@ from app.schemas import (
     EveningMenuPlan,
     EveningMenuRequest,
     GeoJsonFeatureCollection,
+    LabelScanResponse,
     PairingRecommendation,
     RegionSummary,
     WineCreateRequest,
@@ -35,12 +46,18 @@ from app.schemas import (
     WineType,
 )
 from app.security import (
+    MAX_LABEL_REQUEST_BYTES,
     BodySizeLimitMiddleware,
     RateLimitMiddleware,
     SecurityHeadersMiddleware,
     TokenBucketRateLimiter,
 )
-from app.sommelier import SommelierEngine, init_db
+from app.sommelier import (
+    CellarNotFoundError,
+    InsufficientCellarStockError,
+    SommelierEngine,
+    init_db,
+)
 from app.ui import render_dashboard_html
 
 app = FastAPI(
@@ -64,8 +81,13 @@ rate_limiter = TokenBucketRateLimiter(
 
 # Register perimeter security middlewares (outermost runs first)
 app.add_middleware(RateLimitMiddleware, limiter=rate_limiter)
-app.add_middleware(BodySizeLimitMiddleware, max_body_bytes=settings.max_body_bytes)
+app.add_middleware(
+    BodySizeLimitMiddleware,
+    max_body_bytes=settings.max_body_bytes,
+    path_max_body_bytes={("POST", "/api/v1/wines/scan-label"): MAX_LABEL_REQUEST_BYTES},
+)
 app.add_middleware(SecurityHeadersMiddleware)
+app.state.vision_provider = None
 
 init_db(engine, SessionLocal)
 gastronomy_bridge = GastronomyPostgresBridge(
@@ -78,6 +100,8 @@ if gastronomy_bridge.enabled:
 sommelier = SommelierEngine(
     session_factory=SessionLocal,
     gastronomy_bridge=gastronomy_bridge,
+    mise_en_place_base_url=settings.mise_en_place_base_url,
+    larder_ledger_base_url=settings.larder_ledger_base_url,
 )
 
 
@@ -152,6 +176,43 @@ def create_wine(payload: WineCreateRequest) -> WineProfile:
         ) from exc
     metrics_registry.record_wine_created()
     return created
+
+
+@app.post(
+    "/api/v1/wines/scan-label",
+    response_model=LabelScanResponse,
+    tags=["Catalog"],
+)
+async def scan_wine_label(
+    request: Request,
+    file: UploadFile = File(...),
+) -> LabelScanResponse:
+    """Validate, sanitize (EXIF strip + WebP), and analyze a wine label photo."""
+    webp_bytes = await validate_and_sanitize_label_upload(
+        file, max_bytes=settings.max_label_upload_bytes
+    )
+    provider: VisionLabelProvider = getattr(
+        request.app.state, "vision_provider", None
+    ) or build_vision_provider(settings)
+    try:
+        extracted = provider.extract_label(
+            webp_bytes, filename_hint=file.filename or ""
+        )
+    except LabelScannerUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+    except LabelScannerError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
+    return build_label_scan_response(
+        extracted=extracted,
+        sanitized_size_bytes=len(webp_bytes),
+        wines=sommelier.get_wines(limit=1000),
+    )
 
 
 @app.get("/api/v1/dishes", response_model=list[Dish], tags=["Catalog"])
@@ -365,6 +426,34 @@ def update_cellar_entry(
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+
+@app.post(
+    "/api/v1/cellar/{item_id}/consume",
+    response_model=CellarConsumeResponse,
+    tags=["Cellar"],
+)
+def consume_cellar_bottle(
+    item_id: str,
+    payload: CellarConsumeRequest | None = None,
+    user_id: str = "sommelier",
+) -> CellarConsumeResponse:
+    """Uncork 1+ bottle(s) safely and optionally record tasting feedback."""
+    consume_payload = payload or CellarConsumeRequest()
+    try:
+        return sommelier.consume_cellar_item(
+            item_id=item_id, payload=consume_payload, user_id=user_id
+        )
+    except CellarNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except InsufficientCellarStockError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc
 

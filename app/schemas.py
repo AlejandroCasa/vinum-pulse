@@ -336,6 +336,12 @@ class DishPairingRequest(BaseModel):
             "(España, Francia, Italia, Inglaterra)."
         ),
     )
+    user_id: str = Field(
+        default="sommelier",
+        min_length=1,
+        max_length=128,
+        description="Cellar owner identifier for soft sensory feedback bias.",
+    )
 
 
 class PairingRecommendation(BaseModel):
@@ -381,6 +387,10 @@ class PairingRecommendation(BaseModel):
     dish_recipe_url: str | None = Field(
         default=None,
         description="Direct deep-link URL to the dish recipe in Mise en Place MD.",
+    )
+    sensory_bias_applied: bool = Field(
+        default=False,
+        description="True when user cellar ratings gently nudged ranking.",
     )
 
 
@@ -541,6 +551,81 @@ class CellarImportResponse(BaseModel):
     )
 
 
+class CellarConsumeRequest(BaseModel):
+    """Payload for 1-click bottle uncorking with optional quick feedback."""
+
+    quantity: int = Field(
+        default=1, ge=1, le=24, description="Number of bottles to consume."
+    )
+    personal_rating: int | None = Field(
+        default=None, ge=1, le=5, description="Optional quick 1-5 star rating."
+    )
+    tasting_notes: str = Field(
+        default="",
+        max_length=1000,
+        description="Optional quick tasting impression saved on uncork.",
+    )
+
+
+class SensoryBiasVector(BaseModel):
+    """Bounded per-dimension sensory preference bias derived from user ratings."""
+
+    body: float = Field(default=0.0, ge=-0.6, le=0.6)
+    acidity: float = Field(default=0.0, ge=-0.6, le=0.6)
+    tannins: float = Field(default=0.0, ge=-0.6, le=0.6)
+    fruit: float = Field(default=0.0, ge=-0.6, le=0.6)
+    oak: float = Field(default=0.0, ge=-0.6, le=0.6)
+    sample_count: int = Field(
+        default=0, ge=0, description="Number of rated cellar items/events included."
+    )
+
+
+class CellarConsumeResponse(BaseModel):
+    """Result returned after uncorking one or more bottles from personal cellar."""
+
+    status: Literal["decremented", "depleted"]
+    item_id: str
+    wine_id: str
+    consumed_quantity: int = Field(..., ge=1)
+    remaining_quantity: int = Field(..., ge=0)
+    personal_rating: int | None = Field(default=None, ge=1, le=5)
+    tasting_notes: str = ""
+    consumed_at: str
+    sensory_bias: SensoryBiasVector
+
+
+class LabelMatchCandidate(BaseModel):
+    """Existing catalog wine candidate matching an uploaded label scan."""
+
+    wine_id: str
+    name: str
+    winery: str
+    vintage: int
+    appellation: str
+    country: str
+    wine_type: WineType
+    price_eur: float
+    match_score: float = Field(..., ge=0.0, le=1.0)
+
+
+class LabelScanResponse(BaseModel):
+    """Structured metadata extracted from a sanitized wine label photograph."""
+
+    name: str | None = None
+    winery: str | None = None
+    vintage: int | None = Field(default=None, ge=1900, le=2100)
+    appellation: str | None = None
+    country: str | None = None
+    grape: str | None = None
+    wine_type: WineType | None = None
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    provider: str
+    sanitized_mime_type: str = "image/webp"
+    sanitized_size_bytes: int = Field(..., ge=1)
+    exif_stripped: bool = True
+    catalog_matches: list[LabelMatchCandidate] = Field(default_factory=list)
+
+
 class CellarBreakdownItem(BaseModel):
     """Diversification share entry for country, appellation, or wine type."""
 
@@ -575,6 +660,25 @@ class DrinkingWindowAlert(BaseModel):
         ..., description="Final year of optimal drinking window."
     )
     window_label: str = Field(..., description="Human-readable drinking window label.")
+    wine_type: str = Field(
+        default="Red", description="Wine style code for Triad dinner suggestions."
+    )
+    suggested_dish_id: str | None = Field(
+        default=None, description="Best-matching catalog dish ID for this bottle."
+    )
+    suggested_dish_name: str | None = Field(
+        default=None, description="Best-matching catalog dish name for this bottle."
+    )
+    mise_en_place_url: str | None = Field(
+        default=None, description="Contextual bridge URL to Mise en Place MD."
+    )
+    larder_ledger_url: str | None = Field(
+        default=None, description="Contextual bridge URL to Larder-Ledger."
+    )
+    larder_zero_waste_api_url: str | None = Field(
+        default=None,
+        description="Larder-Ledger FEFO zero-waste dinner matcher API URL.",
+    )
 
 
 class CellarAnalyticsResponse(BaseModel):
@@ -814,6 +918,12 @@ class EveningMenuRequest(BaseModel):
             "When omitted, the planner places the forced wine in its best-matching bottle group."
         ),
     )
+    user_id: str = Field(
+        default="sommelier",
+        min_length=1,
+        max_length=128,
+        description="Cellar owner identifier for soft sensory feedback bias.",
+    )
 
     def _has_valid_inline_groups(self) -> bool:
         """Check whether inline course_groups provide 3 to 7 dishes without top-level courses."""
@@ -994,4 +1104,8 @@ class EveningMenuPlan(BaseModel):
     forced_wine_id: str | None = Field(
         default=None,
         description="Catalog wine ID explicitly forced into this menu plan, when requested.",
+    )
+    sensory_bias_applied: bool = Field(
+        default=False,
+        description="True when user cellar ratings gently nudged wine selection.",
     )

@@ -1,6 +1,10 @@
 /** Alta Manual de Vinos en el Catálogo Global (#add-wine-modal). */
 
 import { escapeHtml, showToast, state, updateCatalogGlobalKpis } from "./api.js";
+import {
+    resetLabelScannerState,
+    syncAddWineCellarFieldsVisibility
+} from "./label-scanner.js";
 
 export function populateKnownWineriesDatalist() {
     const wineriesEl = document.getElementById("known-wineries-datalist");
@@ -29,27 +33,76 @@ export function updateNewWineWineryHint() {
     }
 }
 
-export function openAddWineModal() {
+export function openAddWineModal(options = {}) {
     const modal = document.getElementById("add-wine-modal");
     const errEl = document.getElementById("add-wine-error");
+    const chk = document.getElementById("new-wine-add-to-cellar");
     if (errEl) errEl.classList.add("hidden");
+    resetLabelScannerState();
+    if (chk) chk.checked = Boolean(options.defaultAddToCellar || state.activeTab === "bodega");
+    syncAddWineCellarFieldsVisibility();
     populateKnownWineriesDatalist();
     updateNewWineWineryHint();
     if (modal) {
         modal.classList.remove("hidden");
-        setTimeout(() => document.getElementById("new-wine-name")?.focus(), 40);
+        const focusId = options.focusScanner ? "btn-scan-label-upload" : "new-wine-name";
+        setTimeout(() => document.getElementById(focusId)?.focus(), 40);
     }
 }
 
 export function closeAddWineModal() {
+    resetLabelScannerState();
     const modal = document.getElementById("add-wine-modal");
     if (modal) modal.classList.add("hidden");
+}
+
+function getModalCellarOptions() {
+    const chk = document.getElementById("new-wine-add-to-cellar");
+    const qty = Math.max(1, parseInt(document.getElementById("new-wine-cellar-qty")?.value || "1", 10));
+    const location = (document.getElementById("new-wine-cellar-location")?.value || "Bodega Principal").trim() || "Bodega Principal";
+    return {
+        addToCellar: Boolean(chk && chk.checked),
+        quantity: qty,
+        location
+    };
+}
+
+async function addMatchedWineFromModal(submitBtn, errEl) {
+    const { quantity, location } = getModalCellarOptions();
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+        const added = await state.actions.postCellarAddition(
+            state.selectedMatchedWineId,
+            quantity,
+            state.selectedMatchedWinePrice || 0,
+            location,
+            "Añadido desde escáner de etiqueta",
+            true
+        );
+        if (added) {
+            document.getElementById("add-wine-form")?.reset();
+            closeAddWineModal();
+        }
+    } catch (err) {
+        console.error("Error adding matched wine:", err);
+        if (errEl) {
+            errEl.textContent = "Error al añadir la botella seleccionada a Mi Bodega.";
+            errEl.classList.remove("hidden");
+        }
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
 }
 
 export async function handleCreateWineSubmit() {
     const errEl = document.getElementById("add-wine-error");
     const submitBtn = document.getElementById("btn-submit-add-wine");
     if (errEl) errEl.classList.add("hidden");
+
+    if (state.selectedMatchedWineId) {
+        await addMatchedWineFromModal(submitBtn, errEl);
+        return;
+    }
 
     const name = (document.getElementById("new-wine-name")?.value || "").trim();
     const vintage = parseInt(document.getElementById("new-wine-vintage")?.value || "2020", 10);
@@ -61,6 +114,7 @@ export async function handleCreateWineSubmit() {
     const priceEur = rawPrice ? parseFloat(rawPrice) : null;
     const tagline = (document.getElementById("new-wine-tagline")?.value || "").trim() || null;
     const tastingNotes = (document.getElementById("new-wine-notes")?.value || "").trim() || null;
+    const cellarOpts = getModalCellarOptions();
 
     if (!name || !winery) return;
     if (submitBtn) submitBtn.disabled = true;
@@ -104,17 +158,34 @@ export async function handleCreateWineSubmit() {
         state.actions.populateCellarWineSelect();
         state.actions.populatePlannerWineFilters();
         populateKnownWineriesDatalist();
-        await Promise.all([
+        const refreshJobs = [
             state.actions.fetchRecommendation(),
             state.actions.generateMenuPlan(),
             state.actions.loadAtlasLayer(state.activeAtlasLayer)
-        ]);
+        ];
+        if (cellarOpts.addToCellar) {
+            refreshJobs.push(
+                state.actions.postCellarAddition(
+                    body.id,
+                    cellarOpts.quantity,
+                    body.price_eur || 0,
+                    cellarOpts.location,
+                    "Alta desde formulario / escáner",
+                    false
+                )
+            );
+        }
+        await Promise.all(refreshJobs);
 
         document.getElementById("add-wine-form")?.reset();
         const vInput = document.getElementById("new-wine-vintage");
         if (vInput) vInput.value = "2020";
         closeAddWineModal();
-        showToast(`${body.name} (${body.vintage}) añadido al catálogo y analizado en 5D`);
+        showToast(
+            cellarOpts.addToCellar
+                ? `${body.name} (${body.vintage}) creado y añadido (+${cellarOpts.quantity}) a Mi Bodega`
+                : `${body.name} (${body.vintage}) añadido al catálogo y analizado en 5D`
+        );
     } catch (err) {
         console.error("Error creating wine:", err);
         if (errEl) {

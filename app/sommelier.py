@@ -3,6 +3,7 @@
 import heapq
 import math
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import Engine, TextClause, func, inspect, or_, select, text
@@ -16,9 +17,11 @@ from app.cellar_analytics import compute_cellar_analytics
 from app.database import Base
 from app.enology_analyzer import analyze_new_wine
 from app.gastronomy_bridge import GastronomyPostgresBridge
-from app.models import CellarItemModel, DishModel, WineModel
+from app.models import CellarItemModel, DishModel, SensoryFeedbackModel, WineModel
 from app.schemas import (
     CellarAnalyticsResponse,
+    CellarConsumeRequest,
+    CellarConsumeResponse,
     CellarCreateRequest,
     CellarItem,
     CellarUpdateRequest,
@@ -31,11 +34,26 @@ from app.schemas import (
     GeoJsonGeometry,
     PairingRecommendation,
     RegionSummary,
+    SensoryBiasVector,
     SensoryRadar,
     WineCreateRequest,
     WineProfile,
     WineType,
 )
+from app.sensory_feedback import (
+    FeedbackSample,
+    apply_sensory_bias,
+    compute_sensory_bias_from_samples,
+    is_nonzero_bias,
+)
+
+
+class CellarNotFoundError(ValueError):
+    """Raised when a requested cellar item record does not exist."""
+
+
+class InsufficientCellarStockError(ValueError):
+    """Raised when uncorking would drive cellar stock below zero."""
 
 
 def _build_winery_feature(wine: WineProfile) -> GeoJsonFeature:
@@ -251,10 +269,14 @@ class SommelierEngine:
         dishes: list[Dish] | None = None,
         session_factory: sessionmaker[Session] | None = None,
         gastronomy_bridge: GastronomyPostgresBridge | None = None,
+        mise_en_place_base_url: str = "http://127.0.0.1:8001",
+        larder_ledger_base_url: str = "http://127.0.0.1:8002",
     ) -> None:
         """Initialize engine with curated catalogs, custom datasets, or DB session."""
         self._session_factory: sessionmaker[Session] | None = session_factory
         self._gastronomy_bridge: GastronomyPostgresBridge | None = gastronomy_bridge
+        self._mise_en_place_base_url = mise_en_place_base_url
+        self._larder_ledger_base_url = larder_ledger_base_url
         self._wines: list[WineProfile] = list(wines or CURATED_WINES)
         self._dishes: list[Dish] = list(dishes or CURATED_DISHES)
         self._dish_index: dict[str, Dish] = {d.id: d for d in self._dishes}
@@ -770,14 +792,19 @@ class SommelierEngine:
                 f"{request.max_budget_eur:.2f} EUR."
             )
 
-        scored_wines: list[tuple[float, WineProfile]] = []
+        sensory_bias = self.get_sensory_bias(user_id=request.user_id)
+        scoring_target = apply_sensory_bias(dish.target_sensory, sensory_bias)
+        scored_wines: list[tuple[float, float, WineProfile]] = []
         for wine in candidate_wines:
-            score = self.compute_compatibility_score(dish.target_sensory, wine.sensory)
-            scored_wines.append((score, wine))
+            rank_score = self.compute_compatibility_score(scoring_target, wine.sensory)
+            true_score = self.compute_compatibility_score(
+                dish.target_sensory, wine.sensory
+            )
+            scored_wines.append((rank_score, true_score, wine))
 
         top_candidates = heapq.nlargest(3, scored_wines, key=lambda item: item[0])
-        best_score, best_wine = top_candidates[0]
-        alternatives = [wine for _, wine in top_candidates[1:]]
+        _, best_score, best_wine = top_candidates[0]
+        alternatives = [wine for _, _, wine in top_candidates[1:]]
 
         explanation = self._generate_explanation(
             dish=dish,
@@ -797,6 +824,7 @@ class SommelierEngine:
             fallback_note=fallback_note,
             dish_recipe_slug=dish.recipe_slug,
             dish_recipe_url=dish.recipe_url,
+            sensory_bias_applied=is_nonzero_bias(sensory_bias),
         )
 
     def create_wine(self, payload: WineCreateRequest) -> WineProfile:
@@ -820,8 +848,171 @@ class SommelierEngine:
     ) -> CellarAnalyticsResponse:
         """Compute cellar valuation, diversification, and drinking-window alerts."""
         items = self.get_cellar(user_id=user_id)
+        dishes = self.get_dishes(limit=500)
         return compute_cellar_analytics(
-            items, user_id=user_id, current_year=current_year
+            items,
+            user_id=user_id,
+            current_year=current_year,
+            dishes=dishes,
+            mise_en_place_base_url=self._mise_en_place_base_url,
+            larder_ledger_base_url=self._larder_ledger_base_url,
+        )
+
+    def get_sensory_bias(self, user_id: str = "sommelier") -> SensoryBiasVector:
+        """Compute soft bounded 5D preference bias from rated uncorks and cellar."""
+        if self._session_factory is None:
+            return SensoryBiasVector(sample_count=0)
+
+        samples: list[FeedbackSample] = []
+        event_wine_ids: set[str] = set()
+        with self._session_factory() as session:
+            events = session.scalars(
+                select(SensoryFeedbackModel).where(
+                    SensoryFeedbackModel.user_id == user_id,
+                    SensoryFeedbackModel.personal_rating.is_not(None),
+                )
+            ).all()
+            for ev in events:
+                if ev.personal_rating is not None:
+                    event_wine_ids.add(ev.wine_id)
+                    samples.append(
+                        (
+                            ev.personal_rating,
+                            ev.body,
+                            ev.acidity,
+                            ev.tannins,
+                            ev.fruit,
+                            ev.oak,
+                        )
+                    )
+
+            rated_items = session.scalars(
+                select(CellarItemModel).where(
+                    CellarItemModel.user_id == user_id,
+                    CellarItemModel.personal_rating.is_not(None),
+                )
+            ).all()
+
+        for item in rated_items:
+            if item.wine_id in event_wine_ids or item.personal_rating is None:
+                continue
+            wine = self.get_wine_by_id(item.wine_id)
+            if wine is not None:
+                samples.append(
+                    (
+                        item.personal_rating,
+                        wine.sensory.body,
+                        wine.sensory.acidity,
+                        wine.sensory.tannins,
+                        wine.sensory.fruit,
+                        wine.sensory.oak,
+                    )
+                )
+        return compute_sensory_bias_from_samples(samples)
+
+    @staticmethod
+    def _extract_wine_sensory_tuple(
+        session: Session, wine_id: str
+    ) -> tuple[float, float, float, float, float]:
+        """Load 5D sensory snapshot tuple for a wine ID, falling back to neutral."""
+        wine_row = session.get(WineModel, wine_id)
+        if wine_row is None:
+            return (5.5, 5.5, 5.5, 5.5, 5.5)
+        return (
+            wine_row.body,
+            wine_row.acidity,
+            wine_row.tannins,
+            wine_row.fruit,
+            wine_row.oak,
+        )
+
+    @staticmethod
+    def _apply_consume_stock_change(
+        session: Session,
+        row: CellarItemModel,
+        payload: CellarConsumeRequest,
+        cleaned_notes: str,
+    ) -> tuple[int, bool]:
+        """Decrement stock or delete depleted row; return (remaining, depleted)."""
+        remaining = row.quantity - payload.quantity
+        if remaining == 0:
+            session.delete(row)
+            return 0, True
+        row.quantity = remaining
+        if payload.personal_rating is not None:
+            row.personal_rating = payload.personal_rating
+        if cleaned_notes:
+            row.tasting_notes = cleaned_notes
+        return remaining, False
+
+    def consume_cellar_item(
+        self,
+        item_id: str,
+        payload: CellarConsumeRequest,
+        user_id: str = "sommelier",
+    ) -> CellarConsumeResponse:
+        """Safely uncork bottles, persist optional feedback, and return updated bias."""
+        if self._session_factory is None:
+            raise RuntimeError(
+                "Database session factory required for cellar operations."
+            )
+
+        consumed_at = datetime.now(UTC).isoformat()
+        with self._session_factory() as session:
+            row = session.get(CellarItemModel, item_id)
+            if not row or row.user_id != user_id:
+                raise CellarNotFoundError(f"Cellar record '{item_id}' not found.")
+            if payload.quantity > row.quantity or row.quantity <= 0:
+                raise InsufficientCellarStockError(
+                    f"Insufficient stock: requested {payload.quantity} bottle(s), "
+                    f"only {row.quantity} remaining."
+                )
+
+            body, acidity, tannins, fruit, oak = self._extract_wine_sensory_tuple(
+                session, row.wine_id
+            )
+            effective_rating = (
+                payload.personal_rating
+                if payload.personal_rating is not None
+                else row.personal_rating
+            )
+            cleaned_notes = payload.tasting_notes.strip()
+            effective_notes = cleaned_notes or (row.tasting_notes or "")
+            wine_id = row.wine_id
+
+            session.add(
+                SensoryFeedbackModel(
+                    id=uuid.uuid4().hex[:16],
+                    user_id=user_id,
+                    wine_id=wine_id,
+                    cellar_item_id=item_id,
+                    quantity=payload.quantity,
+                    personal_rating=effective_rating,
+                    tasting_notes=effective_notes,
+                    body=body,
+                    acidity=acidity,
+                    tannins=tannins,
+                    fruit=fruit,
+                    oak=oak,
+                    consumed_at=consumed_at,
+                )
+            )
+            remaining, depleted = self._apply_consume_stock_change(
+                session, row, payload, cleaned_notes
+            )
+            session.commit()
+
+        bias = self.get_sensory_bias(user_id=user_id)
+        return CellarConsumeResponse(
+            status="depleted" if depleted else "decremented",
+            item_id=item_id,
+            wine_id=wine_id,
+            consumed_quantity=payload.quantity,
+            remaining_quantity=remaining,
+            personal_rating=effective_rating,
+            tasting_notes=effective_notes,
+            consumed_at=consumed_at,
+            sensory_bias=bias,
         )
 
     def plan_evening_menu(self, request: EveningMenuRequest) -> EveningMenuPlan:

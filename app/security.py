@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 MAX_BODY_BYTES: int = 32768
+MAX_LABEL_UPLOAD_BYTES: int = 5 * 1024 * 1024
+MAX_LABEL_REQUEST_BYTES: int = MAX_LABEL_UPLOAD_BYTES + 65536
 
 CSP_POLICY: str = "; ".join(
     [
@@ -132,12 +134,27 @@ class _BodyTooLargeError(Exception):
 
 
 class BodySizeLimitMiddleware:
-    """Reject HTTP requests whose payload exceeds MAX_BODY_BYTES with 413."""
+    """Reject HTTP requests whose payload exceeds route or default size limits."""
 
-    def __init__(self, app: ASGIApp, max_body_bytes: int = MAX_BODY_BYTES) -> None:
-        """Initialize middleware with maximum allowed request body size in bytes."""
+    def __init__(
+        self,
+        app: ASGIApp,
+        max_body_bytes: int = MAX_BODY_BYTES,
+        path_max_body_bytes: dict[tuple[str, str], int] | None = None,
+    ) -> None:
+        """Initialize middleware with default and optional per-route byte limits."""
         self.app = app
         self.max_body_bytes = max_body_bytes
+        self.path_max_body_bytes: dict[tuple[str, str], int] = {
+            (method.upper(), path): limit
+            for (method, path), limit in (path_max_body_bytes or {}).items()
+        }
+
+    def _resolve_limit(self, scope: Scope) -> int:
+        """Return effective byte limit for the incoming HTTP method and path."""
+        method = str(scope.get("method", "GET")).upper()
+        path = str(scope.get("path", ""))
+        return self.path_max_body_bytes.get((method, path), self.max_body_bytes)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Validate Content-Length header and streamed request body size."""
@@ -145,17 +162,17 @@ class BodySizeLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
+        limit_bytes = self._resolve_limit(scope)
         content_length = _extract_header(scope, b"content-length")
         if (
             content_length
             and content_length.isdigit()
-            and int(content_length) > self.max_body_bytes
+            and int(content_length) > limit_bytes
         ):
             await _send_json_error(
                 send,
                 413,
-                f"Request body exceeds maximum allowed size of "
-                f"{self.max_body_bytes} bytes.",
+                f"Request body exceeds maximum allowed size of {limit_bytes} bytes.",
             )
             return
 
@@ -167,7 +184,7 @@ class BodySizeLimitMiddleware:
             message = await receive()
             if message["type"] == "http.request":
                 bytes_seen += len(message.get("body", b""))
-                if bytes_seen > self.max_body_bytes:
+                if bytes_seen > limit_bytes:
                     raise _BodyTooLargeError
             return message
 
@@ -185,7 +202,7 @@ class BodySizeLimitMiddleware:
                     send,
                     413,
                     f"Request body exceeds maximum allowed size of "
-                    f"{self.max_body_bytes} bytes.",
+                    f"{limit_bytes} bytes.",
                 )
 
 

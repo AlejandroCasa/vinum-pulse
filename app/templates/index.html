@@ -887,6 +887,9 @@
                         Importar Backup
                     </button>
                     <input type="file" id="cellar-import-file" accept=".json,.csv" class="hidden" />
+                    <button type="button" id="btn-bodega-scan-label" class="px-3.5 py-2 bg-bordeaux hover:bg-bordeaux/90 text-cream text-xs font-mono rounded transition shadow-2xs cursor-pointer">
+                        Escanear Etiqueta
+                    </button>
                     <button type="button" id="btn-bodega-add-wine" onclick="openAddWineModal()" class="px-3.5 py-2 bg-cream hover:bg-butter text-bordeaux border border-bordeaux/30 text-xs font-mono rounded transition cursor-pointer">
                         + Añadir Vino al Catálogo
                     </button>
@@ -950,6 +953,27 @@
                     </div>
                     <div id="cellar-alerts-list" class="space-y-2 max-h-[210px] overflow-y-auto pr-1 text-xs text-walnut">
                         Sin alertas activas de descorche.
+                    </div>
+                    <div id="cellar-triad-bridge-panel" class="hidden border-t border-espresso/15 pt-3 mt-2 space-y-2.5 bg-butter/40 rounded p-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="text-[10px] font-mono uppercase tracking-wider text-bordeaux font-semibold">Puente Gastronómico · Tríada Homelab</div>
+                                <h4 id="triad-bridge-wine-title" class="font-serif text-lg text-espresso leading-tight truncate">Botella seleccionada</h4>
+                                <p id="triad-bridge-dish-hint" class="text-[11px] font-mono text-walnut"></p>
+                            </div>
+                            <button type="button" id="btn-close-triad-bridge" aria-label="Cerrar panel puente" class="text-walnut hover:text-espresso font-mono text-sm px-1 cursor-pointer">&times;</button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                            <button type="button" id="btn-triad-open-veladas" class="px-3 py-1.5 bg-bordeaux text-cream rounded hover:bg-bordeaux/90 transition cursor-pointer">
+                                Diseñar Velada aquí →
+                            </button>
+                            <a id="triad-link-mise" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-2.5 py-1.5 bg-cream border border-espresso/20 text-espresso rounded hover:bg-butter transition">
+                                Mise en Place MD ↗
+                            </a>
+                            <a id="triad-link-larder" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-2.5 py-1.5 bg-cream border border-espresso/20 text-espresso rounded hover:bg-butter transition">
+                                Larder-Ledger FEFO ↗
+                            </a>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1049,6 +1073,37 @@
             </div>
 
             <form id="add-wine-form" class="space-y-4">
+                <section id="label-scanner-box" class="p-3.5 rounded bg-butter/55 border border-bordeaux/25 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <div class="text-[10px] font-mono uppercase tracking-wider text-bordeaux font-semibold">Escáner de Etiqueta · IA Local</div>
+                            <p class="text-[11px] text-walnut">Convierte a WebP sin EXIF/GPS antes de analizar en local (HITL).</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input id="label-scan-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" class="hidden" />
+                            <button type="button" id="btn-scan-label-upload" class="px-3 py-1.5 bg-bordeaux text-cream text-[11px] font-mono rounded hover:bg-bordeaux/90 transition cursor-pointer">
+                                Subir foto de etiqueta
+                            </button>
+                        </div>
+                    </div>
+                    <div id="label-scan-feedback" class="hidden flex items-start gap-3 pt-1 border-t border-espresso/10">
+                        <img id="label-scan-preview" src="" alt="Vista previa de etiqueta" class="hidden w-14 h-16 object-cover rounded border border-espresso/20 bg-cream shrink-0" />
+                        <div class="min-w-0 flex-1 space-y-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span id="label-scan-status" class="text-[11px] font-mono text-espresso">Listo para escanear</span>
+                                <span id="label-scan-confidence-badge" class="hidden text-[10px] font-mono px-2 py-0.5 rounded border"></span>
+                            </div>
+                            <p id="label-scan-meta" class="text-[10px] font-mono text-walnut"></p>
+                        </div>
+                    </div>
+                    <div id="label-scan-matches" class="hidden space-y-1.5 pt-2 border-t border-espresso/10"></div>
+                </section>
+
+                <div id="selected-catalog-match-banner" class="hidden flex items-center justify-between gap-2 px-3 py-2 rounded bg-sage/15 border border-sage/35 text-xs font-mono text-espresso">
+                    <span id="selected-catalog-match-label" class="truncate"></span>
+                    <button type="button" id="btn-clear-catalog-match" class="text-bordeaux underline underline-offset-2 shrink-0 cursor-pointer">Desvincular</button>
+                </div>
+
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div class="sm:col-span-2 space-y-1">
                         <label for="new-wine-name" class="block text-xs font-mono text-walnut uppercase">Nombre del vino *</label>
@@ -1118,6 +1173,23 @@
                         <textarea id="new-wine-notes" rows="2" placeholder="Opcional · Se genera automáticamente" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-xs text-espresso"></textarea>
                     </div>
                 </details>
+
+                <div class="p-3 rounded bg-butter/40 border border-espresso/12 space-y-2">
+                    <label for="new-wine-add-to-cellar" class="inline-flex items-center gap-2 text-xs font-mono text-espresso cursor-pointer select-none">
+                        <input id="new-wine-add-to-cellar" type="checkbox" class="accent-bordeaux w-3.5 h-3.5 rounded cursor-pointer" />
+                        <span>Añadir también a Mi Bodega al confirmar (1 clic)</span>
+                    </label>
+                    <div id="new-wine-cellar-fields" class="hidden grid grid-cols-2 gap-3 pt-1">
+                        <div class="space-y-1">
+                            <label for="new-wine-cellar-qty" class="block text-[10px] font-mono text-walnut uppercase">Botellas</label>
+                            <input id="new-wine-cellar-qty" type="number" min="1" max="240" value="1" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-xs font-mono text-espresso tabular-nums" />
+                        </div>
+                        <div class="space-y-1">
+                            <label for="new-wine-cellar-location" class="block text-[10px] font-mono text-walnut uppercase">Ubicación</label>
+                            <input id="new-wine-cellar-location" type="text" value="Bodega Principal" class="w-full bg-cream border border-espresso/20 rounded px-2.5 py-1.5 text-xs text-espresso" />
+                        </div>
+                    </div>
+                </div>
 
                 <p id="add-wine-error" class="hidden text-xs font-mono text-bordeaux bg-butter px-3 py-2 rounded border border-bordeaux/30"></p>
 

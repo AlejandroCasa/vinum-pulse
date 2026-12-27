@@ -84,6 +84,63 @@ function renderDiversificationGroup(title, buckets, translateLabel = false) {
     return `<div class="space-y-2"><div class="text-[10px] font-mono uppercase tracking-wider text-bordeaux font-semibold">${escapeHtml(title)}</div>${rows}</div>`;
 }
 
+function sanitizeExternalUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== "string") return "";
+    try {
+        const parsed = new URL(rawUrl, window.location.origin);
+        return (parsed.protocol === "http:" || parsed.protocol === "https:") ? parsed.toString() : "";
+    } catch {
+        return "";
+    }
+}
+
+export function closeTriadDinnerBridge() {
+    state.activeTriadBridgeBottle = null;
+    const panel = document.getElementById("cellar-triad-bridge-panel");
+    if (panel) panel.classList.add("hidden");
+}
+
+export function openTriadDinnerBridge(alertInfo) {
+    if (!alertInfo || !alertInfo.wine_id) return;
+    state.activeTriadBridgeBottle = alertInfo;
+    const panel = document.getElementById("cellar-triad-bridge-panel");
+    const titleEl = document.getElementById("triad-bridge-wine-title");
+    const dishHintEl = document.getElementById("triad-bridge-dish-hint");
+    const miseLink = document.getElementById("triad-link-mise");
+    const larderLink = document.getElementById("triad-link-larder");
+    if (!panel) return;
+
+    if (titleEl) {
+        titleEl.textContent = `${alertInfo.wine_name || alertInfo.wine_id}${alertInfo.vintage ? ` (${alertInfo.vintage})` : ""}`;
+    }
+    if (dishHintEl) {
+        dishHintEl.textContent = alertInfo.suggested_dish_name
+            ? `Sugerencia armónica: ${alertInfo.suggested_dish_name} · ${alertInfo.window_label || "En ventana óptima"}`
+            : (alertInfo.window_label || "Lista para diseñar cena");
+    }
+
+    const safeMise = sanitizeExternalUrl(alertInfo.mise_en_place_url);
+    if (miseLink) {
+        if (safeMise) {
+            miseLink.href = safeMise;
+            miseLink.classList.remove("hidden");
+        } else {
+            miseLink.classList.add("hidden");
+        }
+    }
+    const safeLarder = sanitizeExternalUrl(alertInfo.larder_ledger_url);
+    if (larderLink) {
+        if (safeLarder) {
+            larderLink.href = safeLarder;
+            larderLink.classList.remove("hidden");
+        } else {
+            larderLink.classList.add("hidden");
+        }
+    }
+    panel.classList.remove("hidden");
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
 export function renderCellarAnalyticsInsights(analytics) {
     const divEl = document.getElementById("cellar-diversification-content");
     const alertsEl = document.getElementById("cellar-alerts-list");
@@ -107,26 +164,38 @@ export function renderCellarAnalyticsInsights(analytics) {
         const alerts = analytics.drinking_window_alerts || [];
         if (alerts.length === 0) {
             alertsEl.innerHTML = `<p class="text-xs text-walnut">Sin alertas activas de descorche.</p>`;
+            closeTriadDinnerBridge();
         } else {
             const badgeClasses = {
                 amber: "bg-amber-100 text-amber-900 border-amber-300",
                 gold: "bg-brass/15 text-brass border-brass/30",
                 green: "bg-sage/15 text-sage border-sage/30"
             };
-            alertsEl.innerHTML = alerts.map(a => `
-                <div class="flex items-center justify-between gap-3 p-2.5 rounded border border-espresso/10 bg-butter/35">
-                    <div class="min-w-0">
+            alertsEl.innerHTML = alerts.map((a, idx) => `
+                <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded border border-espresso/10 bg-butter/35">
+                    <div class="min-w-0 flex-1">
                         <div class="font-serif text-base text-espresso leading-tight truncate">${escapeHtml(a.wine_name)} <span class="text-xs font-mono text-walnut">(${escapeHtml(a.vintage)})</span></div>
                         <div class="text-[10px] font-mono text-walnut truncate">${escapeHtml(a.window_label)} · ${a.quantity} bot.</div>
                     </div>
-                    <button type="button" data-alert-filter="${escapeHtml(a.semaphore)}" class="btn-alert-jump shrink-0 text-[10px] font-mono px-2 py-0.5 rounded border ${badgeClasses[a.semaphore] || badgeClasses.green} cursor-pointer">
-                        ${a.years_remaining <= 0 ? "Abrir ya" : `${a.years_remaining}a`}
-                    </button>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" data-alert-plan-idx="${idx}" class="btn-alert-plan-dinner text-[10px] font-mono px-2 py-0.5 rounded border border-bordeaux/35 text-bordeaux bg-cream hover:bg-bordeaux hover:text-cream transition cursor-pointer">
+                            Planificar cena
+                        </button>
+                        <button type="button" data-alert-filter="${escapeHtml(a.semaphore)}" class="btn-alert-jump text-[10px] font-mono px-2 py-0.5 rounded border ${badgeClasses[a.semaphore] || badgeClasses.green} cursor-pointer">
+                            ${a.years_remaining <= 0 ? "Abrir ya" : `${a.years_remaining}a`}
+                        </button>
+                    </div>
                 </div>
             `).join("");
             alertsEl.querySelectorAll(".btn-alert-jump").forEach(btn => {
                 btn.addEventListener("click", () => {
                     setCellarWindowFilter(btn.getAttribute("data-alert-filter") || "all");
+                });
+            });
+            alertsEl.querySelectorAll(".btn-alert-plan-dinner").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const idx = parseInt(btn.getAttribute("data-alert-plan-idx") || "-1", 10);
+                    if (alerts[idx]) openTriadDinnerBridge(alerts[idx]);
                 });
             });
         }
@@ -278,6 +347,8 @@ export function renderCellar() {
                         <button type="button" data-bridge-atlas="${escapeHtml(item.wine_id)}" class="btn-cellar-atlas text-bordeaux hover:underline cursor-pointer">Ver en Atlas →</button>
                         <span class="text-espresso/25">|</span>
                         <button type="button" data-bridge-carte="${escapeHtml(w.appellation)}" data-wine-id="${escapeHtml(item.wine_id)}" class="btn-cellar-carte text-walnut hover:text-espresso hover:underline cursor-pointer">Explorar en La Carte →</button>
+                        <span class="text-espresso/25">|</span>
+                        <button type="button" data-plan-item-id="${escapeHtml(item.id)}" class="btn-cellar-plan-dinner text-sage hover:underline cursor-pointer font-medium">Planificar cena →</button>
                     </div>
                 </div>
 
@@ -286,9 +357,9 @@ export function renderCellar() {
                         <div class="font-mono text-lg font-semibold text-espresso tabular-nums">${subtotal.toFixed(2)} €</div>
                         <div class="text-[11px] font-mono text-walnut tabular-nums">${unitPrice.toFixed(2)} € / bot.</div>
                     </div>
-                    <div class="flex items-center gap-1.5">
-                        <button type="button" data-item-id="${escapeHtml(item.id)}" class="btn-cellar-dec w-7 h-7 rounded border border-espresso/20 bg-butter hover:bg-bordeaux hover:text-cream font-mono text-sm transition cursor-pointer" title="Descorchar 1 botella">-1</button>
-                        <span class="px-2.5 font-mono text-sm font-semibold tabular-nums">${item.quantity}</span>
+                    <div class="flex flex-wrap items-center justify-end gap-1.5">
+                        <button type="button" data-item-id="${escapeHtml(item.id)}" class="btn-cellar-uncork px-2.5 h-7 rounded border border-bordeaux/40 bg-bordeaux/10 text-bordeaux hover:bg-bordeaux hover:text-cream font-mono text-[10px] font-medium transition cursor-pointer" title="Descorchar 1 botella (guarda valoración y nota si existen)">Descorchar 1</button>
+                        <span class="px-2 font-mono text-sm font-semibold tabular-nums">${item.quantity}</span>
                         <button type="button" data-wine-id="${escapeHtml(item.wine_id)}" data-price="${unitPrice}" data-loc="${escapeHtml(item.storage_location || "Bodega Principal")}" class="btn-cellar-inc w-7 h-7 rounded border border-espresso/20 bg-butter hover:bg-bordeaux hover:text-cream font-mono text-sm transition cursor-pointer" title="Añadir 1 botella">+1</button>
                         <button type="button" data-item-id="${escapeHtml(item.id)}" data-qty="${item.quantity}" class="btn-cellar-del ml-1 px-2 h-7 rounded border border-bordeaux/30 text-bordeaux hover:bg-bordeaux hover:text-cream font-mono text-[10px] transition cursor-pointer" title="Eliminar registro">Vaciar</button>
                     </div>
@@ -317,8 +388,35 @@ export function renderCellar() {
         });
     });
 
-    listEl.querySelectorAll(".btn-cellar-dec").forEach(btn => {
-        btn.addEventListener("click", () => decrementCellarItem(btn.getAttribute("data-item-id"), 1));
+    listEl.querySelectorAll(".btn-cellar-uncork").forEach(btn => {
+        btn.addEventListener("click", async () => {
+            const itemId = btn.getAttribute("data-item-id");
+            if (!itemId) return;
+            const input = listEl.querySelector(`input[data-tasting-input="${CSS.escape(itemId)}"]`);
+            const item = state.cellarItems.find(it => it.id === itemId);
+            const note = input ? input.value.trim() : "";
+            const rating = item && item.personal_rating ? item.personal_rating : null;
+            await consumeCellarBottle(itemId, 1, rating, note);
+        });
+    });
+    listEl.querySelectorAll(".btn-cellar-plan-dinner").forEach(btn => {
+        btn.addEventListener("click", () => {
+            const itemId = btn.getAttribute("data-plan-item-id");
+            const alertMatch = (state.cellarAnalytics?.drinking_window_alerts || []).find(a => a.item_id === itemId);
+            if (alertMatch) {
+                openTriadDinnerBridge(alertMatch);
+            } else {
+                const item = state.cellarItems.find(it => it.id === itemId);
+                if (item) {
+                    openTriadDinnerBridge({
+                        item_id: item.id,
+                        wine_id: item.wine_id,
+                        wine_name: item.wine?.name || item.wine_id,
+                        vintage: item.wine?.vintage || ""
+                    });
+                }
+            }
+        });
     });
     listEl.querySelectorAll(".btn-cellar-del").forEach(btn => {
         btn.addEventListener("click", () => decrementCellarItem(btn.getAttribute("data-item-id"), parseInt(btn.getAttribute("data-qty") || "1", 10)));
@@ -462,6 +560,42 @@ export async function updateCellarTastingNote(itemId, updates) {
     } catch (err) {
         console.error("Error updating tasting notes:", err);
         showError("Error de red al guardar la valoración.");
+    }
+}
+
+export async function consumeCellarBottle(itemId, quantity = 1, personalRating = null, tastingNotes = "") {
+    try {
+        const payload = {
+            quantity: Math.max(1, quantity),
+            tasting_notes: tastingNotes || ""
+        };
+        if (personalRating !== null && personalRating >= 1 && personalRating <= 5) {
+            payload.personal_rating = personalRating;
+        }
+        const res = await fetch(`/api/v1/cellar/${encodeURIComponent(itemId)}/consume`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            showError(body.detail || "No se pudo descorchar la botella.");
+            return false;
+        }
+        await loadCellar();
+        await Promise.all([
+            state.actions.fetchRecommendation(),
+            state.actions.generateMenuPlan()
+        ]);
+        const msg = body.status === "depleted"
+            ? "Última botella descorchada · Perfil sensorial actualizado"
+            : `1 botella descorchada (${body.remaining_quantity} restantes) · Perfil sensorial actualizado`;
+        showToast(msg, { variant: "warning" });
+        return true;
+    } catch (err) {
+        console.error("Error consuming bottle:", err);
+        showError("Error de red al descorchar la botella.");
+        return false;
     }
 }
 

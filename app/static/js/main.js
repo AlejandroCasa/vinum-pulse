@@ -23,6 +23,7 @@ import {
     updateAtlasRadar
 } from "./atlas.js";
 import {
+    closeTriadDinnerBridge,
     exportCellarBackup,
     handleCellarFormSubmit,
     importCellarBackup,
@@ -45,6 +46,7 @@ import {
 import {
     addCurrentMenuTrioToCellar,
     addPlannerCourse,
+    bridgeBottleToVeladas,
     bridgePairingToVeladas,
     generateMenuPlan,
     populatePlannerForcedWineSelect,
@@ -56,6 +58,7 @@ import {
     syncPlannerForcedCourseOptions,
     syncPrintLayoutOptions
 } from "./veladas.js";
+import { wireLabelScannerEvents } from "./label-scanner.js";
 import {
     closeAddWineModal,
     handleCreateWineSubmit,
@@ -150,6 +153,8 @@ function wireCrossModuleActions() {
     state.actions.loadCellar = loadCellar;
     state.actions.bridgeWineToAtlas = bridgeWineToAtlas;
     state.actions.bridgePairingToVeladas = bridgePairingToVeladas;
+    state.actions.bridgeBottleToVeladas = bridgeBottleToVeladas;
+    state.actions.openAddWineModal = openAddWineModal;
     state.actions.generateMenuPlan = generateMenuPlan;
     state.actions.populatePlannerWineFilters = populatePlannerWineFilters;
     state.actions.loadAtlasLayer = loadAtlasLayer;
@@ -463,7 +468,16 @@ export function setupEventListeners() {
         }
     });
 
-    document.getElementById("btn-open-add-wine-modal")?.addEventListener("click", openAddWineModal);
+    document.getElementById("btn-open-add-wine-modal")?.addEventListener("click", () => openAddWineModal());
+    document.getElementById("btn-bodega-scan-label")?.addEventListener("click", () => openAddWineModal({ focusScanner: true, defaultAddToCellar: true }));
+    document.getElementById("btn-close-triad-bridge")?.addEventListener("click", closeTriadDinnerBridge);
+    document.getElementById("btn-triad-open-veladas")?.addEventListener("click", () => {
+        const info = state.activeTriadBridgeBottle;
+        if (info && info.wine_id) {
+            bridgeBottleToVeladas(info.wine_id, info.suggested_dish_id || null);
+        }
+    });
+    wireLabelScannerEvents();
     document.getElementById("btn-close-add-wine-modal")?.addEventListener("click", closeAddWineModal);
     document.getElementById("btn-cancel-add-wine")?.addEventListener("click", closeAddWineModal);
     document.getElementById("add-wine-modal")?.addEventListener("click", (e) => {

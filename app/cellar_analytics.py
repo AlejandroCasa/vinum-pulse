@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import math
 from typing import Literal
 
+from app.gastronomy_bridge import build_triad_dinner_links
 from app.schemas import (
     CellarAnalyticsResponse,
     CellarBreakdownItem,
     CellarItem,
+    Dish,
     DrinkingWindowAlert,
     WineProfile,
 )
@@ -91,11 +94,46 @@ def _resolve_item_prices(item: CellarItem) -> tuple[float, float]:
     return acq_unit, market_unit
 
 
-def _build_window_alert(item: CellarItem, current_year: int) -> DrinkingWindowAlert:
-    """Create a DrinkingWindowAlert record from a cellar bottle entry."""
+def _find_best_dish_for_wine(
+    wine: WineProfile | None, dishes: list[Dish] | None
+) -> tuple[str | None, str | None]:
+    """Select the closest catalog dish for a bottle using 5D Euclidean distance."""
+    if wine is None or not dishes:
+        return None, None
+    best_dish = min(
+        dishes,
+        key=lambda d: math.sqrt(
+            (wine.sensory.body - d.target_sensory.body) ** 2
+            + (wine.sensory.acidity - d.target_sensory.acidity) ** 2
+            + (wine.sensory.tannins - d.target_sensory.tannins) ** 2
+            + (wine.sensory.fruit - d.target_sensory.fruit) ** 2
+            + (wine.sensory.oak - d.target_sensory.oak) ** 2
+        ),
+    )
+    return best_dish.id, best_dish.name
+
+
+def _build_window_alert(
+    item: CellarItem,
+    current_year: int,
+    user_id: str,
+    dishes: list[Dish] | None,
+    mise_en_place_base_url: str,
+    larder_ledger_base_url: str,
+) -> DrinkingWindowAlert:
+    """Create a DrinkingWindowAlert enriched with Triad dinner bridge links."""
     wine = item.wine
+    wine_type = str(wine.wine_type.value) if wine is not None else "Red"
     semaphore, years_remaining, peak_end, window_label = classify_drinking_window(
         wine, current_year=current_year
+    )
+    dish_id, dish_name = _find_best_dish_for_wine(wine, dishes)
+    links = build_triad_dinner_links(
+        mise_en_place_base_url=mise_en_place_base_url,
+        larder_ledger_base_url=larder_ledger_base_url,
+        wine_id=item.wine_id,
+        wine_type=wine_type,
+        user_id=user_id,
     )
     return DrinkingWindowAlert(
         item_id=item.id,
@@ -110,6 +148,12 @@ def _build_window_alert(item: CellarItem, current_year: int) -> DrinkingWindowAl
         years_remaining=years_remaining,
         peak_end_year=peak_end,
         window_label=window_label,
+        wine_type=wine_type,
+        suggested_dish_id=dish_id,
+        suggested_dish_name=dish_name,
+        mise_en_place_url=links.get("mise_en_place_url"),
+        larder_ledger_url=links.get("larder_ledger_url"),
+        larder_zero_waste_api_url=links.get("larder_zero_waste_api_url"),
     )
 
 
@@ -117,6 +161,9 @@ def compute_cellar_analytics(
     items: list[CellarItem],
     user_id: str = "sommelier",
     current_year: int = 2026,
+    dishes: list[Dish] | None = None,
+    mise_en_place_base_url: str = "",
+    larder_ledger_base_url: str = "",
 ) -> CellarAnalyticsResponse:
     """Compute cellar valuation, diversification splits, and sorted alerts."""
     total_bottles = 0
@@ -144,7 +191,16 @@ def compute_cellar_analytics(
         _accumulate_bucket(by_country, country, qty, item_mkt)
         _accumulate_bucket(by_appellation, appellation, qty, item_mkt)
         _accumulate_bucket(by_type, wine_type, qty, item_mkt)
-        alerts.append(_build_window_alert(item, current_year=current_year))
+        alerts.append(
+            _build_window_alert(
+                item,
+                current_year=current_year,
+                user_id=user_id,
+                dishes=dishes,
+                mise_en_place_base_url=mise_en_place_base_url,
+                larder_ledger_base_url=larder_ledger_base_url,
+            )
+        )
 
     alerts.sort(
         key=lambda a: (
