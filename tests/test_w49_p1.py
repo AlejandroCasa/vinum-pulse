@@ -41,6 +41,7 @@ def test_modular_frontend_static_assets_and_ui_controls() -> None:
         "/static/js/carte.js",
         "/static/js/veladas.js",
         "/static/js/bodega.js",
+        "/static/js/label-scanner.js",
         "/static/js/wine-catalog-form.js",
         "/static/js/main.js",
     ):
