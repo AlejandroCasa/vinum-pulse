@@ -64,6 +64,11 @@ Planned next milestone (`2026-W50`): persistent local homelab server deployment 
 | `VINUM_DB_PATH` | `None` | Optional explicit SQLite path (e.g. `/data/vinum_pulse.db` in K8s) |
 | `VINUM_GASTRONOMY_PG_URL` | `None` | Optional PostgreSQL 16 DSN for shared *Mise en Place MD* sync |
 | `VINUM_MISE_EN_PLACE_BASE_URL` | `http://127.0.0.1:8001` | Deep-link base URL for linked culinary recipes |
+| `VINUM_LARDER_LEDGER_BASE_URL` | `http://127.0.0.1:8002` | Base URL for *Larder-Ledger* FEFO dinner bridge links |
+| `VINUM_VISION_PROVIDER` | `ollama` | Label scanner backend (`ollama` or offline deterministic `stub`) |
+| `VINUM_OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Local Ollama endpoint (SSRF-guarded loopback/allowlisted host) |
+| `VINUM_OLLAMA_VISION_MODEL` | `qwen2.5vl:7b` | Vision model tag (e.g. `qwen2.5vl:7b` or `llama3.2-vision`) |
+| `VINUM_OLLAMA_ALLOWED_HOSTS` | empty | Optional comma-separated private Homelab host allowlist for SSRF guard |
 | `VINUM_RATE_LIMIT_ENABLED` | `true` | Enable per-IP token-bucket rate limiting on mutation/pairing routes |
 | `VINUM_AI_API_KEY` | unset | Optional API key for LLM tasting-note enrichment on manual wine entry |
 

@@ -125,4 +125,4 @@ jobs:
       - name: Phase 4.4 — API Schema Contract Validation (Schemathesis / OpenAPI Contract)
         run: |
           echo "Verifying OpenAPI 3.1.0 schema contract integrity and atlas endpoints..."
-          uv run python -c "from app.main import app; schema = app.openapi(); assert '/api/v1/atlas/geojson' in schema['paths']; assert '/api/v1/wines' in schema['paths']; assert '/api/v1/pairings/recommend' in schema['paths']; assert '/api/v1/cellar/analytics' in schema['paths']; assert '/api/v1/cellar/export' in schema['paths']; assert '/api/v1/cellar/import' in schema['paths']; assert '/metrics' in schema['paths']"
+          uv run python -c "from app.main import app; schema = app.openapi(); assert '/api/v1/atlas/geojson' in schema['paths']; assert '/api/v1/wines' in schema['paths']; assert '/api/v1/wines/scan-label' in schema['paths']; assert '/api/v1/pairings/recommend' in schema['paths']; assert '/api/v1/cellar/analytics' in schema['paths']; assert '/api/v1/cellar/{item_id}/consume' in schema['paths']; assert '/api/v1/cellar/export' in schema['paths']; assert '/api/v1/cellar/import' in schema['paths']; assert '/metrics' in schema['paths']"
