@@ -52,7 +52,11 @@ jobs:
         run: uv run bandit -c pyproject.toml -r app/
 
       - name: Phase 2.2 — Software Composition Analysis (Pip-Audit SCA)
-        run: uv run pip-audit
+        run: |
+          # VEX: CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, pillow==13.0.0) is unreachable:
+          # ImageMath is never used and TIFF magic bytes return 415.
+          # Review/remove once pillow>=13.1.0 ships on PyPI (review by 2027-01-31).
+          uv run pip-audit --ignore-vuln CVE-2026-137940
 
       - name: Phase 2.3 — Cyclomatic Complexity & Maintainability (Radon + Xenon)
         run: |
@@ -125,4 +129,4 @@ jobs:
       - name: Phase 4.4 — API Schema Contract Validation (Schemathesis / OpenAPI Contract)
         run: |
           echo "Verifying OpenAPI 3.1.0 schema contract integrity and atlas endpoints..."
-          uv run python -c "from app.main import app; schema = app.openapi(); assert '/api/v1/atlas/geojson' in schema['paths']; assert '/api/v1/wines' in schema['paths']; assert '/api/v1/wines/scan-label' in schema['paths']; assert '/api/v1/pairings/recommend' in schema['paths']; assert '/api/v1/cellar/analytics' in schema['paths']; assert '/api/v1/cellar/{item_id}/consume' in schema['paths']; assert '/api/v1/cellar/export' in schema['paths']; assert '/api/v1/cellar/import' in schema['paths']; assert '/metrics' in schema['paths']"
+          uv run python -c "from app.main import app; schema = app.openapi(); assert schema['info']['version'] == '1.0.0'; assert '/api/v1/atlas/geojson' in schema['paths']; assert '/api/v1/wines' in schema['paths']; assert '/api/v1/wines/scan-label' in schema['paths']; assert '/api/v1/pairings/recommend' in schema['paths']; assert '/api/v1/cellar/analytics' in schema['paths']; assert '/api/v1/cellar/{item_id}/consume' in schema['paths']; assert '/api/v1/cellar/export' in schema['paths']; assert '/api/v1/cellar/import' in schema['paths']; assert '/metrics' in schema['paths']"

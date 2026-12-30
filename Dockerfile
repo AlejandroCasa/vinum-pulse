@@ -43,9 +43,11 @@ RUN apt-get update && \
     apt-get upgrade -y --no-install-recommends && \
     rm -rf /var/lib/apt/lists/*
 
-# Create a dedicated non-privileged user and group
+# Create a dedicated non-privileged user, group, and writable SQLite mount directory
 RUN groupadd --system --gid 10001 appgroup && \
-    useradd --system --uid 10001 --gid appgroup --no-create-home --shell /usr/sbin/nologin appuser
+    useradd --system --uid 10001 --gid appgroup --no-create-home --shell /usr/sbin/nologin appuser && \
+    mkdir -p /data && \
+    chown appuser:appgroup /data
 
 # Install AWS Lambda Web Adapter extension (inert outside AWS Lambda)
 COPY --from=lambda-adapter /lambda-adapter /opt/extensions/lambda-adapter

@@ -14,7 +14,7 @@ test_hardened_deployment_passes if {
 					"containers": [
 						{
 							"name": "vinum-pulse",
-							"image": "vinum-pulse:1.0.0-rc1",
+							"image": "vinum-pulse:1.0.0",
 							"securityContext": {
 								"readOnlyRootFilesystem": true,
 								"allowPrivilegeEscalation": false,

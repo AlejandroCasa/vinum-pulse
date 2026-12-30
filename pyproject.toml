@@ -1,6 +1,6 @@
 [project]
 name = "vinum-pulse"
-version = "1.0.0rc1"
+version = "1.0.0"
 description = "Real-Time Sommelier Radar, Gastronomic Pairing Engine, and Cellar Analytics Platform."
 readme = "README.md"
 requires-python = ">=3.12"
