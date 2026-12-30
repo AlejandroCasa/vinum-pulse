@@ -67,7 +67,7 @@ app = FastAPI(
         "4 Countries), Gastronomic Pairing Engine, Flexible Evening Menu Planner, "
         "and Cellar Analytics Platform."
     ),
-    version="1.0.0-rc1",
+    version="1.0.0",
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"

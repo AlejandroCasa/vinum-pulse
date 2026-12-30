@@ -198,7 +198,11 @@ def _check_ip_literal(
 
 def _validate_host_against_ssrf(host_lower: str, allowlist: frozenset[str]) -> None:
     """Ensure target host is loopback or explicitly allowlisted (never metadata)."""
-    if host_lower in _METADATA_HOSTS or host_lower.endswith(".internal"):
+    if host_lower in _METADATA_HOSTS:
+        raise ValueError(f"Blocked metadata host '{host_lower}' in Ollama URL.")
+    if host_lower == "host.docker.internal" and host_lower in allowlist:
+        return
+    if host_lower.endswith(".internal"):
         raise ValueError(f"Blocked metadata host '{host_lower}' in Ollama URL.")
     if host_lower in _LOOPBACK_HOSTS:
         return
