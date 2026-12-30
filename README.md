@@ -2,7 +2,7 @@
 
 ![Quality Tier](https://img.shields.io/badge/Quality_Tier-L2-1E40AF)
 ![Archetype](https://img.shields.io/badge/Archetype-python--service-0F172A)
-![Release](https://img.shields.io/badge/Release-v1.0.0--rc1-6B1D28)
+![Release](https://img.shields.io/badge/Release-v1.0.0-6B1D28)
 
 European real-time sommelier radar, dynamic cartographic terroir atlas, gastronomic pairing engine, grouped evening menu planner, and cellar valuation analytics platform. Built with Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 / SQLite, Jinja2 templates, and native ES Modules in a *Caviste & Table* browser studio.
 
@@ -22,8 +22,8 @@ flowchart LR
   - **Modular Enological Core**: Deterministic 5D Euclidean sensory matching (`app/sommelier.py`), automated wine entry analyzer with winery terroir inheritance (`app/enology_analyzer.py`), grouped-course evening beam-search planner (`app/planner.py`), and cellar valuation, drinking-window alerts, and portable JSON/CSV backup (`app/cellar_analytics.py`, `app/cellar_export.py`).
   - **Modular Web Studio**: Jinja2 template (`app/templates/index.html`), dedicated screen/print stylesheets (`app/static/css/`), and domain-scoped ES Modules (`app/static/js/`) served via FastAPI `StaticFiles` with zero mandatory frontend build step.
   - **Bidirectional Ecosystem Bridge**: Anti-Corruption Layer (`app/gastronomy_bridge.py`) translating *Mise en Place MD* `culinary.recipes` into the 10 canonical *La Carte* categories while excluding base sub-recipes and preserving recipe-less service items.
-  - **Observability & Cloud Readiness**: Deterministic Prometheus `0.0.4` telemetry (`GET /metrics` via `app/metrics.py`), hardened non-root Kubernetes manifests (`k8s/`) validated against OPA/Rego (`policy/`), and local homelab (`W50`) / AWS (`Cloud-Foundation`) deployment readiness.
-  - **Application-Layer Perimeter Security**: Hardened HTTP security headers (`CSP`, `HSTS`, `XFO`), per-IP token-bucket rate limiting on mutation/compute routes, and strict 32 KiB body payload limits (`app/security.py`).
+  - **Observability & Cloud Readiness**: Deterministic Prometheus `0.0.4` telemetry (`GET /metrics` via `app/metrics.py`), hardened non-root Kubernetes manifests (`k8s/`) validated against OPA/Rego (`policy/`), unified Homelab Triad Compose compatibility (`Mise-en-Place-MD` + `Larder-Ledger` + `PG16` + `Caddy`), and AWS (`Cloud-Foundation`) deployment readiness.
+  - **Application-Layer Perimeter Security**: Hardened HTTP security headers (`CSP`, `HSTS`, `XFO`), per-IP token-bucket rate limiting on mutation/compute routes, strict `32 KiB` JSON body limits (`5 MiB` isolated on `POST /api/v1/wines/scan-label`), JPEG/PNG/WebP magic-byte sanitization + EXIF/GPS stripping, and SSRF-guarded local Ollama Vision inference (`app/security.py`, `app/label_scanner.py`).
 
 ## Tech Stack
 
@@ -54,7 +54,7 @@ make dev
 make docker
 conftest test --policy policy k8s/
 ```
-Planned next milestone (`2026-W50`): persistent local homelab server deployment (`Docker Compose` + `Caddy` + automated SQLite backups) prior to optional AWS hosting via `cloud-foundation`.
+For unified Homelab Triad deployment (hardened Linux laptop + Tailscale + PostgreSQL 16 + Ollama Vision + `Mise-en-Place-MD` + `Larder-Ledger` + Caddy), follow [docs/HOMELAB-LAPTOP-DEPLOY.md](docs/HOMELAB-LAPTOP-DEPLOY.md).
 
 ## Configuration
 
@@ -86,11 +86,12 @@ make check  # Full 1:1 local parity gate matching GitHub Actions CI + conftest O
 ├── app/
 │   ├── templates/  # Jinja2 HTML entrypoint (index.html)
 │   ├── static/     # Dedicated main.css, print.css & domain ES Modules (js/)
-│   ├── catalog/    # 225 European wines/vermouths, 50 dishes & 34 appellations
-│   └── *.py        # FastAPI routes, schemas, sommelier, planner, analytics, export, metrics & security
+│   ├── catalog/    # 250 European wines/vermouths, 50 dishes & 35 appellations
+│   └── *.py        # FastAPI routes, schemas, sommelier, planner, scanner, feedback, metrics & security
+├── docs/           # Operator guides (HOMELAB-LAPTOP-DEPLOY.md)
 ├── k8s/            # Hardened Kubernetes Deployment, ClusterIP Service & NetworkPolicy
 ├── policy/         # OPA/Rego security policies & unit tests validated via conftest
-├── tests/          # Deterministic unit, integration, bridge ACL, K8s, metrics & security tests
+├── tests/          # Unit, integration, bridge ACL, Triad contract, K8s, metrics & security tests
 ├── .github/        # 4-phase GitHub Actions CI/CD workflow with pinned SHA actions
 ├── Dockerfile      # Multi-stage non-root container image (UID 10001 + AWS Lambda Web Adapter)
 └── Makefile        # Universal developer entrypoint (install, dev, test, check, docker)
